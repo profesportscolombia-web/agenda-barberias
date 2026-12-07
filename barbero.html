@@ -35,6 +35,7 @@
   <div id="app" class="oculto">
     <div class="pestanas">
       <button id="tabAgenda" class="sel">Agenda</button>
+      <button id="tabBloqueos">Bloqueos</button>
       <button id="tabConfig">Configuración</button>
     </div>
 
@@ -48,6 +49,7 @@
       </div>
       <div class="barra">
         <button class="principal" id="nueva">+ Nueva cita</button>
+        <button id="bloquear">Bloquear día u horas</button>
         <button id="actualizar">Actualizar</button>
         <button id="csv">Exportar a CSV</button>
         <button id="copia">Hacer copia</button>
@@ -57,6 +59,52 @@
       <div id="mensaje"></div>
       <div class="agenda" id="agenda"></div>
       <p class="nota">Toca una franja libre para crear una cita. Toca una cita para ver sus datos (★ = la reservó el cliente). La agenda se actualiza sola cada minuto. Los recordatorios con sonido solo suenan con esta página abierta; para que suenen con la app cerrada, usa «Agregar al calendario del celular» en cada cita.</p>
+    </section>
+
+    <section id="vistaBloqueos" class="oculto">
+      <div class="caja">
+        <h2>Bloquear días y horas</h2>
+        <p class="nota" style="margin-top:0">Marca cuándo NO trabajas. Tus clientes no podrán reservar en esas horas. Las citas que ya tengas no se borran.</p>
+        <label for="bTipo">¿Qué quieres bloquear?</label>
+        <select id="bTipo">
+          <option value="dia">Un día completo</option>
+          <option value="rango">Unas horas de un día</option>
+          <option value="semanal">Todas las semanas (días fijos)</option>
+        </select>
+        <div id="bFechaCaja">
+          <label for="bFecha">Día</label>
+          <input type="date" id="bFecha">
+        </div>
+        <div id="bSemanaCaja" class="oculto">
+          <label>Días de la semana que no trabajas</label>
+          <div class="dias">
+            <label class="casilla"><input type="checkbox" class="diaSem" value="1"> Lunes</label>
+            <label class="casilla"><input type="checkbox" class="diaSem" value="2"> Martes</label>
+            <label class="casilla"><input type="checkbox" class="diaSem" value="3"> Miércoles</label>
+            <label class="casilla"><input type="checkbox" class="diaSem" value="4"> Jueves</label>
+            <label class="casilla"><input type="checkbox" class="diaSem" value="5"> Viernes</label>
+            <label class="casilla"><input type="checkbox" class="diaSem" value="6"> Sábado</label>
+            <label class="casilla"><input type="checkbox" class="diaSem" value="0"> Domingo</label>
+          </div>
+          <label class="casilla" style="margin-top:12px"><input type="checkbox" id="bSoloHoras"> Solo unas horas (si no la marcas, es todo el día)</label>
+        </div>
+        <div id="bHorasCaja" class="oculto">
+          <label for="bDesde">Desde</label>
+          <select id="bDesde"></select>
+          <label for="bHasta">Hasta</label>
+          <select id="bHasta"></select>
+        </div>
+        <label for="bMotivo">Motivo (opcional, por ejemplo: Almuerzo)</label>
+        <input id="bMotivo" maxlength="40" autocomplete="off">
+        <div class="error" id="bError" role="alert"></div>
+        <div id="bMensaje" class="aviso oculto"></div>
+        <button class="principal ancho" id="bGuardar">Bloquear</button>
+      </div>
+      <div class="caja">
+        <h2>Mis bloqueos</h2>
+        <p class="nota" id="bVacio" style="margin-top:0">Todavía no tienes bloqueos.</p>
+        <div id="listaBloqueos"></div>
+      </div>
     </section>
 
     <section id="vistaConfig" class="oculto">
@@ -173,6 +221,7 @@
   var K_CLAVE = 'filo.clave.' + idB, K_CITAS = 'filo.citas.' + idB;
   var clave = '';
   var citas = [];
+  var bloqueos = [];
   var cfg = configPorDefecto();
   var diaActual = hoyISO();
   var editando = null, detalleId = null, citaOriginal = null;
@@ -246,6 +295,7 @@
         try { copia = JSON.parse(localStorage.getItem(K_CITAS) || 'null'); } catch (e) { copia = null; }
         if (copia && copia.citas) {
           var r = limpiarCitas(copia.citas); if (r.ok) citas = r.citas;
+          bloqueos = limpiarBloqueos(copia.bloqueos);
           if (copia.config) cfg = limpiarConfig(copia.config);
           $('vistaLogin').classList.add('oculto'); $('app').classList.remove('oculto');
           errorLinea = 'sin conexión'; aplicarTema(); dibujar(); pintarEstado(); iniciarTemporizadores(); return;
@@ -265,7 +315,7 @@
   $('salir').addEventListener('click', function () {
     if (!confirm('¿Cerrar sesión? Tendrás que escribir la clave otra vez.')) return;
     detenerTemporizadores(); olvidarClave(); try { localStorage.removeItem(K_CITAS); } catch (e) { /* nada */ }
-    citas = []; mostrarLogin('');
+    citas = []; bloqueos = []; mostrarLogin('');
   });
 
   function iniciarTemporizadores() {
@@ -290,13 +340,23 @@
       var r = limpiarCitas(d.citas);
       if (!r.ok) { errorLinea = r.error; avisar('La hoja tiene una fila dañada: ' + r.error); pintarEstado(); return; }
       errorLinea = ''; citas = r.citas; ultimaAct = new Date();
-      try { localStorage.setItem(K_CITAS, JSON.stringify({ citas: citas, config: cfg })); } catch (e) { /* nada */ }
-      dibujar(); pintarEstado();
-      if (manual) avisar('Agenda actualizada.');
+      return cargarBloqueos().then(function () {
+        try { localStorage.setItem(K_CITAS, JSON.stringify({ citas: citas, config: cfg, bloqueos: bloqueos })); } catch (e) { /* nada */ }
+        dibujar(); pintarEstado(); pintarListaBloqueos();
+        if (manual) avisar('Agenda actualizada.');
+      });
     }).catch(function () {
       errorLinea = 'sin conexión'; pintarEstado();
       if (manual) avisar('No hay conexión. Se muestra la última copia guardada en este aparato.');
     });
+  }
+
+  // Los bloqueos viven aparte de las citas. Si el servidor todavía no los conoce (versión vieja), la agenda sigue igual.
+  function cargarBloqueos() {
+    return llamar('bloqueos_listar').then(function (d) {
+      if (d && d.ok) bloqueos = limpiarBloqueos(d.bloqueos);
+      else if (d) respuestaGrave(d);
+    }).catch(function () { /* se queda con la última lista */ });
   }
 
   /* ---- Agenda ---- */
@@ -305,11 +365,14 @@
     $('titulo').textContent = fechaTexto(diaActual);
     $('irfecha').value = diaActual;
     var ag = $('agenda'); ag.innerHTML = '';
+    var bloqDia = intervalosBloqueo(bloqueos, diaActual);
     for (var m = INICIO; m < FIN; m += PASO) {
       (function (m) {
         var f = document.createElement('div');
-        f.className = 'fila' + (m % 60 === 0 ? ' hora' : '');
+        var bl = cruzaBloqueo(bloqDia, m, PASO);
+        f.className = 'fila' + (m % 60 === 0 ? ' hora' : '') + (bl ? ' bloqueada' : '');
         var s = document.createElement('span'); s.textContent = hora12(m); f.appendChild(s);
+        if (bl) { var e = document.createElement('em'); e.className = 'bloq'; e.textContent = 'Bloqueado' + (bl.motivo ? ' · ' + bl.motivo : ''); f.appendChild(e); }
         f.addEventListener('click', function () { abrir(null, m); });
         ag.appendChild(f);
       })(m);
@@ -384,9 +447,10 @@
     var libres = horasLibres(citas, fecha, dur, editando, ahora(), conservar);
     sel.disabled = libres.length === 0;
     if (!libres.length) { var o2 = document.createElement('option'); o2.textContent = 'No hay horas libres con esta duración'; sel.appendChild(o2); return; }
+    var bloqFecha = intervalosBloqueo(bloqueos, fecha);
     libres.forEach(function (m) {
       var o = document.createElement('option'); o.value = aHHMM(m);
-      o.textContent = hora12(m) + ' a ' + hora12(m + dur);
+      o.textContent = hora12(m) + ' a ' + hora12(m + dur) + (cruzaBloqueo(bloqFecha, m, dur) ? ' (bloqueada)' : '');
       if (seleccion !== null && seleccion === m) o.selected = true;
       sel.appendChild(o);
     });
@@ -427,7 +491,9 @@
     llamar(editando ? 'editar' : 'crear', { cita: c }).then(function (d) {
       b.disabled = false;
       if (!d.ok) { if (respuestaGrave(d)) return; $('error').textContent = d.error || 'No se pudo guardar.'; refrescar(false); return; }
-      diaActual = c.fecha; $('dlg').close(); return refrescar(false);
+      diaActual = c.fecha; $('dlg').close();
+      if (d.aviso) avisar(d.aviso);     // la cita quedó dentro de un bloqueo: se guarda, pero se avisa
+      return refrescar(false);
     }).catch(function () { b.disabled = false; $('error').textContent = 'No se pudo conectar. La cita NO se guardó.'; });
   });
 
@@ -441,11 +507,89 @@
   function mostrarVista(cual) {
     $('vistaAgenda').classList.toggle('oculto', cual !== 'agenda');
     $('vistaConfig').classList.toggle('oculto', cual !== 'config');
+    $('vistaBloqueos').classList.toggle('oculto', cual !== 'bloqueos');
     $('tabAgenda').className = cual === 'agenda' ? 'sel' : ''; $('tabConfig').className = cual === 'config' ? 'sel' : '';
+    $('tabBloqueos').className = cual === 'bloqueos' ? 'sel' : '';
     if (cual === 'config') llenarConfig();
+    if (cual === 'bloqueos') abrirBloqueos();
   }
+  $('tabBloqueos').addEventListener('click', function () { mostrarVista('bloqueos'); });
+  $('bloquear').addEventListener('click', function () { mostrarVista('bloqueos'); $('bFecha').value = diaActual < hoyISO() ? hoyISO() : diaActual; });
   $('tabAgenda').addEventListener('click', function () { mostrarVista('agenda'); });
   $('tabConfig').addEventListener('click', function () { mostrarVista('config'); });
+
+  /* ---- Bloqueos: días y horas en que NO trabajas ---- */
+  function llenarHorasBloqueo() {
+    var d = $('bDesde'), h = $('bHasta'); d.innerHTML = ''; h.innerHTML = '';
+    for (var m = INICIO; m <= FIN; m += PASO) {
+      if (m < FIN) { var o = document.createElement('option'); o.value = aHHMM(m); o.textContent = hora12(m); d.appendChild(o); }
+      if (m > INICIO) { var o2 = document.createElement('option'); o2.value = aHHMM(m); o2.textContent = hora12(m); h.appendChild(o2); }
+    }
+    d.value = '12:00'; h.value = '13:00';
+  }
+  function mostrarCamposBloqueo() {
+    var tipo = $('bTipo').value;
+    $('bFechaCaja').classList.toggle('oculto', tipo === 'semanal');
+    $('bSemanaCaja').classList.toggle('oculto', tipo !== 'semanal');
+    $('bHorasCaja').classList.toggle('oculto', !(tipo === 'rango' || (tipo === 'semanal' && $('bSoloHoras').checked)));
+  }
+  function abrirBloqueos() {
+    $('bError').textContent = '';
+    if (!$('bDesde').options.length) llenarHorasBloqueo();
+    if (!$('bFecha').value) $('bFecha').value = diaActual < hoyISO() ? hoyISO() : diaActual;
+    $('bFecha').min = hoyISO();
+    mostrarCamposBloqueo(); pintarListaBloqueos();
+    cargarBloqueos().then(pintarListaBloqueos);
+  }
+  function mensajeBloqueo(t) {
+    var m = $('bMensaje'); m.textContent = t || ''; m.classList.toggle('oculto', !t);
+  }
+  function pintarListaBloqueos() {
+    var cont = $('listaBloqueos'); cont.innerHTML = '';
+    $('bVacio').classList.toggle('oculto', bloqueos.length > 0);
+    bloqueos.forEach(function (b) {
+      var fila = document.createElement('div'); fila.className = 'itemBloqueo';
+      var s = document.createElement('span'); s.textContent = textoBloqueo(b);
+      var q = document.createElement('button'); q.type = 'button'; q.className = 'peligro'; q.textContent = 'Quitar';
+      q.addEventListener('click', function () { quitarBloqueo(b); });
+      fila.appendChild(s); fila.appendChild(q); cont.appendChild(fila);
+    });
+  }
+  function quitarBloqueo(b) {
+    if (!confirm('¿Quitar este bloqueo?\n' + textoBloqueo(b) + '\nLos clientes podrán volver a reservar en ese horario.')) return;
+    llamar('bloqueo_borrar', { id: b.id }).then(function (d) {
+      if (!d.ok && respuestaGrave(d)) return;
+      mensajeBloqueo(d.ok ? 'Bloqueo quitado.' : d.error);
+      return cargarBloqueos().then(function () { pintarListaBloqueos(); dibujar(); });
+    }).catch(function () { mensajeBloqueo('No se pudo conectar. El bloqueo NO se quitó.'); });
+  }
+  $('bTipo').addEventListener('change', mostrarCamposBloqueo);
+  $('bSoloHoras').addEventListener('change', mostrarCamposBloqueo);
+  $('bGuardar').addEventListener('click', function () {
+    var tipo = $('bTipo').value, bq = { tipo: tipo, motivo: $('bMotivo').value.trim() };
+    if (tipo !== 'semanal') bq.fecha = $('bFecha').value;
+    if (tipo === 'semanal') {
+      bq.dias = [];
+      Array.prototype.forEach.call(document.querySelectorAll('.diaSem'), function (x) { if (x.checked) bq.dias.push(parseInt(x.value, 10)); });
+    }
+    if (tipo === 'rango' || (tipo === 'semanal' && $('bSoloHoras').checked)) { bq.inicio = $('bDesde').value; bq.fin = $('bHasta').value; }
+    var err = validarBloqueo(bq, hoyISO());
+    $('bError').textContent = err; mensajeBloqueo('');
+    if (err) return;
+    var btn = $('bGuardar'); btn.disabled = true;
+    llamar('bloqueo_crear', { bloqueo: bq }).then(function (d) {
+      btn.disabled = false;
+      if (!d.ok) {
+        if (respuestaGrave(d)) return;
+        $('bError').textContent = d.error === 'Acción desconocida.' ? 'El servidor todavía no tiene esta función. Pídele al proveedor que lo actualice.' : (d.error || 'No se pudo bloquear.');
+        return;
+      }
+      var n = d.citasAfectadas || 0;
+      mensajeBloqueo('Listo, quedó bloqueado.' + (n ? ' Ojo: ya hay ' + n + (n === 1 ? ' cita' : ' citas') + ' en ese horario. No se borraron: míralas en la Agenda y avisa a esos clientes si hace falta.' : ''));
+      $('bMotivo').value = '';
+      return cargarBloqueos().then(function () { pintarListaBloqueos(); dibujar(); });
+    }).catch(function () { btn.disabled = false; $('bError').textContent = 'No se pudo conectar. El bloqueo NO se guardó.'; });
+  });
 
   /* ---- Copias locales (CSV y JSON) ---- */
   $('csv').addEventListener('click', function () {

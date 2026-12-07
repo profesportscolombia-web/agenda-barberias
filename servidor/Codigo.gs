@@ -1,5 +1,5 @@
 /**
- * AGENDA PARA BARBERÍAS - SERVICIO ADMINISTRADO POR EL PROVEEDOR (Julián) - versión 3
+ * AGENDA PARA BARBERÍAS - SERVICIO ADMINISTRADO POR EL PROVEEDOR (Julián) - versión 4 (agrega «Bloqueos»: días y horas en que la barbera no trabaja)
  *
  * Un solo proyecto de Apps Script, pegado en la hoja «Administración» de Julián.
  *
@@ -19,7 +19,7 @@
  * Instrucciones paso a paso: INSTALAR-SERVIDOR.md
  */
 
-var VERSION = 3;
+var VERSION = 4;
 var TZ = 'America/Bogota';
 var INICIO = 8 * 60;
 var FIN = 20 * 60;
@@ -35,6 +35,11 @@ var MAX_LOGO = 45000;                 // caracteres; una celda de Google Sheets 
 var COLUMNAS = ['id', 'fecha', 'inicio', 'duracion', 'servicio', 'nombre', 'telefono', 'origen', 'recordar', 'recordarCliente', 'creada'];
 var COL_BARB = ['id', 'nombre', 'hoja', 'sal', 'clave_hash', 'activa', 'alta', 'vence', 'notas'];
 var CLAVES_CONFIG = ['nombre', 'logo', 'principal', 'acento', 'fondo', 'whatsapp', 'recordarDefecto'];
+var COL_BLOQ = ['id', 'tipo', 'fecha', 'dias', 'inicio', 'fin', 'motivo', 'creada'];
+var TIPOS_BLOQ = ['dia', 'rango', 'semanal'];
+var MAX_BLOQUEOS = 300;               // bloqueos guardados por barbería
+var MAX_DIAS_BLOQUEO = 730;           // un bloqueo de una fecha puede ir hasta 2 años adelante
+var MSG_BLOQUEADO = 'Ese horario no está disponible';
 var MSG_NO_DISPONIBLE = 'Servicio no disponible. Comuníquese con el proveedor.';
 var PUBLICAS_GET = ['ping', 'config_publica', 'libres'];
 
@@ -77,18 +82,22 @@ function manejar_(p) {
     if (accion === 'libres') return libres_(b, p);
     if (accion === 'reservar') return conCandado_(function () { return reservar_(b, p); });
 
-    var acciones = ['listar', 'crear', 'editar', 'borrar', 'importar', 'config_leer', 'config_guardar', 'cambiar_clave'];
+    var acciones = ['listar', 'crear', 'editar', 'borrar', 'importar', 'config_leer', 'config_guardar', 'cambiar_clave',
+      'bloqueos_listar', 'bloqueo_crear', 'bloqueo_borrar'];
     if (acciones.indexOf(accion) < 0) return { ok: false, error: 'Acción desconocida.' };
 
     var errClave = verificarClaveBarbero_(b, p.clave);
     if (errClave) return { ok: false, error: errClave, codigo: 'clave' };
     if (accion === 'listar') return listar_(b);
+    if (accion === 'bloqueos_listar') return bloqueosListar_(b);
     if (accion === 'config_leer') return { ok: true, config: leerConfig_(abrirHoja_(b)) };
     return conCandado_(function () {
       if (accion === 'crear') return crear_(b, p);
       if (accion === 'editar') return editar_(b, p);
       if (accion === 'borrar') return borrar_(b, p);
       if (accion === 'importar') return importar_(b, p);
+      if (accion === 'bloqueo_crear') return bloqueoCrear_(b, p);
+      if (accion === 'bloqueo_borrar') return bloqueoBorrar_(b, p);
       if (accion === 'config_guardar') return guardarConfig_(b, p);
       return cambiarClave_(b, p);
     });
@@ -377,6 +386,7 @@ function prepararHojasBarberia_(ss, nombre) {
   var cfg = ss.insertSheet('Config');
   cfg.getRange(1, 1, CLAVES_CONFIG.length, 2).setNumberFormat('@');
   escribirConfig_(ss, configPorDefecto_(nombre));
+  hojaBloqueos_(ss, true);
 }
 
 /* ===================== Configuración de cada barbería ===================== */
@@ -501,9 +511,13 @@ function cambiarClave_(b, p) {
 function libres_(b, p) {
   var fecha = String(p.fecha || '');
   if (!fechaValida_(fecha)) return { ok: false, error: 'La fecha no es válida.' };
-  var ocupadas = leerCitas_(abrirHoja_(b)).filter(function (c) { return c.fecha === fecha; })
+  var ss = abrirHoja_(b);
+  var ocupadas = leerCitas_(ss).filter(function (c) { return c.fecha === fecha; })
     .map(function (c) { return { inicio: c.inicio, duracion: c.duracion }; });
-  return { ok: true, fecha: fecha, ocupadas: ocupadas };
+  // Las franjas bloqueadas salen como ocupadas, sin motivo ni ningún otro dato.
+  var bloq = intervalosBloqueo_(leerBloqueos_(ss), fecha);
+  bloq.forEach(function (x) { ocupadas.push({ inicio: aHHMM_(x.inicio), duracion: x.fin - x.inicio }); });
+  return { ok: true, fecha: fecha, ocupadas: ocupadas, diaBloqueado: cubreTodo_(bloq) };
 }
 
 // Público: reserva del cliente. Todo se revisa de nuevo aquí.
@@ -514,6 +528,7 @@ function reservar_(b, p) {
   var citas = leerCitas_(ss);
   var err = validar_(c, citas, ahora, 'cliente', false);
   if (err) return { ok: false, error: err };
+  if (cruzaBloqueo_(c, leerBloqueos_(ss))) return { ok: false, error: MSG_BLOQUEADO, codigo: 'bloqueado' };
   var futuras = citas.filter(function (o) {
     return o.origen === 'cliente' && o.telefono === c.telefono && (o.fecha > ahora.fecha || (o.fecha === ahora.fecha && aMin_(o.inicio) >= ahora.min));
   }).length;
@@ -546,7 +561,7 @@ function crear_(b, p) {
   c.recordarCliente = 0;
   c.creada = formato_(new Date(), "yyyy-MM-dd'T'HH:mm:ss");
   agregarFila_(ss, c);
-  return { ok: true, id: c.id };
+  return conAvisoBloqueo_({ ok: true, id: c.id }, c, ss);
 }
 
 function editar_(b, p) {
@@ -566,7 +581,7 @@ function editar_(b, p) {
   c.recordarCliente = vieja.recordarCliente;
   c.creada = vieja.creada;
   escribirFila_(ss, vieja.fila, c);
-  return { ok: true, id: id };
+  return conAvisoBloqueo_({ ok: true, id: id }, c, ss);
 }
 
 function borrar_(b, p) {
@@ -603,6 +618,190 @@ function importar_(b, p) {
     buenas++;
   }
   return { ok: true, importadas: buenas, rechazadas: rechazadas };
+}
+
+/* ===================== Bloqueos: cuándo NO trabaja la barbera ===================== */
+// Pestaña «Bloqueos» de la hoja de cada barbería. Tres tipos:
+//   dia      -> un día completo (fecha)
+//   rango    -> unas horas de un día (fecha, inicio, fin; franjas de 30 min entre 8:00 a. m. y 8:00 p. m.)
+//   semanal  -> días de la semana que se repiten (dias; 0 = domingo ... 6 = sábado), con horas fijas (inicio y fin) o todo el día
+// Las barberías creadas antes de esta función no tienen la pestaña: se leen como «sin bloqueos»
+// y la pestaña se crea sola la primera vez que la barbera bloquea algo.
+
+function aHHMM_(min) { return dos_(Math.floor(min / 60)) + ':' + dos_(min % 60); }
+
+function diaSemana_(iso) {
+  var p = iso.split('-').map(Number);
+  return new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay();
+}
+
+function hojaBloqueos_(ss, crear) {
+  var h = ss.getSheetByName('Bloqueos');
+  if (!h && crear) {
+    h = ss.insertSheet('Bloqueos');
+    h.getRange(1, 1, 1, COL_BLOQ.length).setValues([COL_BLOQ]);
+    h.getRange(2, 1, 500, COL_BLOQ.length).setNumberFormat('@');
+  }
+  return h;
+}
+
+// Los días de la semana se guardan como texto «|1|3|» para que la hoja nunca lo confunda con un número.
+function textoDias_(dias) { return dias.length ? '|' + dias.join('|') + '|' : ''; }
+function diasDeTexto_(v) {
+  var m = String(v == null ? '' : v).match(/[0-6]/g) || [];
+  var res = [];
+  m.forEach(function (x) { x = Number(x); if (res.indexOf(x) < 0) res.push(x); });
+  return res.sort();
+}
+
+function horasBloqueoValidas_(ini, fin) {
+  if (!/^\d{2}:\d{2}$/.test(String(ini)) || !/^\d{2}:\d{2}$/.test(String(fin))) return false;
+  var a = aMin_(ini), z = aMin_(fin);
+  return a % PASO === 0 && z % PASO === 0 && a >= INICIO && z <= FIN && a < z;
+}
+
+function leerBloqueos_(ss) {
+  var h = hojaBloqueos_(ss, false);
+  if (!h) return [];
+  var n = h.getLastRow();
+  if (n < 2) return [];
+  var filas = h.getRange(2, 1, n - 1, COL_BLOQ.length).getValues();
+  var res = [];
+  for (var i = 0; i < filas.length; i++) {
+    var f = filas[i];
+    if (!f[0]) continue;
+    var b = {
+      fila: i + 2, id: String(f[0]), tipo: String(f[1]), fecha: textoFecha_(f[2]), dias: diasDeTexto_(f[3]),
+      inicio: textoHora_(f[4]), fin: textoHora_(f[5]), motivo: String(f[6] == null ? '' : f[6]), creada: String(f[7] == null ? '' : f[7])
+    };
+    // Las filas dañadas (editadas a mano) se ignoran para no romper la agenda.
+    if (TIPOS_BLOQ.indexOf(b.tipo) < 0) continue;
+    if (b.tipo !== 'semanal' && !fechaValida_(b.fecha)) continue;
+    if (b.tipo === 'semanal' && !b.dias.length) continue;
+    if (b.tipo === 'rango' && !horasBloqueoValidas_(b.inicio, b.fin)) continue;
+    if (b.tipo === 'semanal' && (b.inicio !== '' || b.fin !== '') && !horasBloqueoValidas_(b.inicio, b.fin)) continue;
+    res.push(b);
+  }
+  return res;
+}
+
+// Franjas bloqueadas de una fecha: [{inicio, fin}] en minutos desde medianoche.
+function intervalosBloqueo_(bloqs, fecha) {
+  var dow = diaSemana_(fecha), res = [];
+  bloqs.forEach(function (b) {
+    var aplica = b.tipo === 'semanal' ? b.dias.indexOf(dow) >= 0 : b.fecha === fecha;
+    if (!aplica) return;
+    var todo = b.tipo === 'dia' || (b.tipo === 'semanal' && b.inicio === '');
+    res.push({ inicio: todo ? INICIO : aMin_(b.inicio), fin: todo ? FIN : aMin_(b.fin) });
+  });
+  return res;
+}
+
+// ¿Las franjas bloqueadas cubren todo el horario (8:00 a. m. a 8:00 p. m.)?
+function cubreTodo_(ints) {
+  var orden = ints.slice().sort(function (a, b) { return a.inicio - b.inicio; });
+  var corte = INICIO;
+  for (var i = 0; i < orden.length; i++) {
+    if (orden[i].inicio > corte) return false;
+    if (orden[i].fin > corte) corte = orden[i].fin;
+  }
+  return corte >= FIN;
+}
+
+function cruzaBloqueo_(c, bloqs) {
+  if (!fechaValida_(c.fecha) || !/^\d{2}:\d{2}$/.test(c.inicio)) return false;
+  var ini = aMin_(c.inicio);
+  return intervalosBloqueo_(bloqs, c.fecha).some(function (x) { return seCruzan_(ini, c.duracion, x.inicio, x.fin - x.inicio); });
+}
+
+// La barbera manda: puede crear una cita dentro de un bloqueo, pero se le avisa.
+function conAvisoBloqueo_(resp, c, ss) {
+  if (cruzaBloqueo_(c, leerBloqueos_(ss))) {
+    resp.enBloqueo = true;
+    resp.aviso = 'Ojo: esa cita quedó dentro de un horario que habías bloqueado. Se guardó de todos modos.';
+  }
+  return resp;
+}
+
+function publicoBloqueo_(b) {
+  return { id: b.id, tipo: b.tipo, fecha: b.fecha, dias: b.dias, inicio: b.inicio, fin: b.fin, motivo: b.motivo };
+}
+
+// Barbero: sus bloqueos (los de una fecha pasada ya no se muestran).
+function bloqueosListar_(b) {
+  var hoy = ahoraBogota_().fecha;
+  var lista = leerBloqueos_(abrirHoja_(b)).filter(function (x) { return x.tipo === 'semanal' || x.fecha >= hoy; });
+  lista.sort(function (a, c) {
+    var ka = (a.tipo === 'semanal' ? '9999-99-99' : a.fecha) + (a.inicio || '00:00'), kc = (c.tipo === 'semanal' ? '9999-99-99' : c.fecha) + (c.inicio || '00:00');
+    return ka < kc ? -1 : ka > kc ? 1 : 0;
+  });
+  return { ok: true, bloqueos: lista.map(publicoBloqueo_) };
+}
+
+// Revisa lo que manda la barbera. Devuelve {bq} o {error}.
+function armarBloqueo_(d, ahora) {
+  var tipo = String(d.tipo || '');
+  if (TIPOS_BLOQ.indexOf(tipo) < 0) return { error: 'Elige qué quieres bloquear.' };
+  var bq = { id: '', tipo: tipo, fecha: '', dias: [], inicio: '', fin: '', motivo: limpiarTexto_(d.motivo, 40), creada: '' };
+  if (tipo !== 'semanal') {
+    var fecha = String(d.fecha || '');
+    if (!fechaValida_(fecha)) return { error: 'La fecha no es válida.' };
+    if (fecha < ahora.fecha) return { error: 'No se pueden bloquear fechas pasadas.' };
+    if (fecha > sumaDias_(ahora.fecha, MAX_DIAS_BLOQUEO)) return { error: 'Solo se puede bloquear hasta dentro de 2 años.' };
+    bq.fecha = fecha;
+  } else {
+    if (!Array.isArray(d.dias) || !d.dias.length) return { error: 'Elige al menos un día de la semana.' };
+    for (var i = 0; i < d.dias.length; i++) {
+      if (!/^[0-6]$/.test(String(d.dias[i]))) return { error: 'Alguno de los días de la semana no es válido.' };
+      var n = Number(d.dias[i]);
+      if (bq.dias.indexOf(n) < 0) bq.dias.push(n);
+    }
+    bq.dias.sort();
+  }
+  var conHoras = tipo === 'rango' || (tipo === 'semanal' && (String(d.inicio || '') !== '' || String(d.fin || '') !== ''));
+  if (conHoras) {
+    var ini = String(d.inicio || ''), fin = String(d.fin || '');
+    if (!horasBloqueoValidas_(ini, fin)) {
+      return { error: 'Las horas no son válidas: van cada 30 minutos, entre las 8:00 a. m. y las 8:00 p. m., y la hora final debe ser después de la inicial.' };
+    }
+    bq.inicio = ini; bq.fin = fin;
+  }
+  return { bq: bq };
+}
+
+function bloqueoCrear_(b, p) {
+  var ss = abrirHoja_(b);
+  var ahora = ahoraBogota_();
+  var r = armarBloqueo_(p.bloqueo || {}, ahora);
+  if (r.error) return { ok: false, error: r.error };
+  var bq = r.bq;
+  var existentes = leerBloqueos_(ss);
+  if (existentes.length >= MAX_BLOQUEOS) return { ok: false, error: 'Ya tienes ' + MAX_BLOQUEOS + ' bloqueos guardados. Quita los que ya no uses.' };
+  bq.id = 'b' + Utilities.getUuid().replace(/-/g, '').slice(0, 12);
+  bq.creada = formato_(new Date(), "yyyy-MM-dd'T'HH:mm:ss");
+  var h = hojaBloqueos_(ss, true);
+  var fila = h.getLastRow() + 1;
+  var rango = h.getRange(fila, 1, 1, COL_BLOQ.length);
+  rango.setNumberFormat('@');
+  rango.setValues([[bq.id, bq.tipo, bq.fecha, textoDias_(bq.dias), bq.inicio, bq.fin, bq.motivo, bq.creada]]);
+  // Las citas que ya estaban en ese horario NO se borran: solo se cuenta cuántas son.
+  var afectadas = leerCitas_(ss).filter(function (c) {
+    return c.fecha >= ahora.fecha && cruzaBloqueo_(c, [bq]);
+  }).length;
+  return { ok: true, id: bq.id, bloqueo: publicoBloqueo_(bq), citasAfectadas: afectadas };
+}
+
+function bloqueoBorrar_(b, p) {
+  var ss = abrirHoja_(b);
+  var id = String(p.id || '');
+  var lista = leerBloqueos_(ss);
+  for (var i = 0; i < lista.length; i++) {
+    if (lista[i].id === id) {
+      hojaBloqueos_(ss, false).deleteRow(lista[i].fila);
+      return { ok: true };
+    }
+  }
+  return { ok: false, error: 'No se encontró el bloqueo (quizás ya se quitó). Actualiza la agenda.' };
 }
 
 /* ===================== Reglas (se revisan SIEMPRE aquí) ===================== */

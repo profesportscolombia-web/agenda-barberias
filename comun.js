@@ -255,6 +255,88 @@ function limpiarConfig(o) {
   return d;
 }
 
+/* ---------- Bloqueos: días y horas en que la barbera NO trabaja ---------- */
+// Tipos: 'dia' (un día completo), 'rango' (unas horas de un día) y 'semanal' (días de la semana que se repiten,
+// 0 = domingo ... 6 = sábado; con horas fijas o todo el día). El servidor vuelve a revisar todo.
+var TIPOS_BLOQUEO = ['dia', 'rango', 'semanal'];
+var MAX_DIAS_BLOQUEO = 730;
+var PLURAL_DIAS = ['domingos', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados'];
+function diaSemanaISO(iso) {
+  var p = iso.split('-').map(Number);
+  return new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay();
+}
+function horasBloqueoValidas(ini, fin) {
+  if (!/^\d{2}:\d{2}$/.test(String(ini)) || !/^\d{2}:\d{2}$/.test(String(fin))) return false;
+  var a = aMin(ini), z = aMin(fin);
+  return a % PASO === 0 && z % PASO === 0 && a >= INICIO && z <= FIN && a < z;
+}
+// Devuelve texto de error o '' si el bloqueo está bien.
+function validarBloqueo(b, hoy) {
+  if (!b || TIPOS_BLOQUEO.indexOf(b.tipo) < 0) return 'Elige qué quieres bloquear.';
+  if (b.tipo !== 'semanal') {
+    if (!fechaValida(b.fecha)) return 'La fecha no es válida.';
+    if (b.fecha < hoy) return 'No se pueden bloquear fechas pasadas.';
+    if (b.fecha > sumaDiasISO(hoy, MAX_DIAS_BLOQUEO)) return 'Solo se puede bloquear hasta dentro de 2 años.';
+  } else {
+    if (!Array.isArray(b.dias) || !b.dias.length) return 'Elige al menos un día de la semana.';
+    for (var i = 0; i < b.dias.length; i++) if (!/^[0-6]$/.test(String(b.dias[i]))) return 'Alguno de los días de la semana no es válido.';
+  }
+  var conHoras = b.tipo === 'rango' || (b.tipo === 'semanal' && ((b.inicio || '') !== '' || (b.fin || '') !== ''));
+  if (conHoras && !horasBloqueoValidas(b.inicio || '', b.fin || '')) return 'Las horas no son válidas: van cada 30 minutos, entre las 8:00 a. m. y las 8:00 p. m., y la hora final debe ser después de la inicial.';
+  return '';       // el motivo se recorta a 40 letras en el servidor y en la pantalla (maxlength)
+}
+// Franjas bloqueadas de una fecha: [{inicio, fin, motivo}] en minutos desde medianoche.
+function intervalosBloqueo(bloqueos, fecha) {
+  var dow = diaSemanaISO(fecha), res = [];
+  (bloqueos || []).forEach(function (b) {
+    var aplica = b.tipo === 'semanal' ? (b.dias || []).indexOf(dow) >= 0 : b.fecha === fecha;
+    if (!aplica) return;
+    var todo = b.tipo === 'dia' || (b.tipo === 'semanal' && !b.inicio);
+    res.push({ inicio: todo ? INICIO : aMin(b.inicio), fin: todo ? FIN : aMin(b.fin), motivo: b.motivo || '' });
+  });
+  return res;
+}
+// La franja bloqueada que cruza con [ini, ini + dur), o null si no hay ninguna.
+function cruzaBloqueo(intervalos, ini, dur) {
+  for (var i = 0; i < intervalos.length; i++) {
+    if (seCruzan(ini, dur, intervalos[i].inicio, intervalos[i].fin - intervalos[i].inicio)) return intervalos[i];
+  }
+  return null;
+}
+function diaCubierto(intervalos) {
+  var orden = intervalos.slice().sort(function (a, b) { return a.inicio - b.inicio; }), corte = INICIO;
+  for (var i = 0; i < orden.length; i++) {
+    if (orden[i].inicio > corte) return false;
+    if (orden[i].fin > corte) corte = orden[i].fin;
+  }
+  return corte >= FIN;
+}
+function textoBloqueo(b) {
+  var cuando;
+  if (b.tipo === 'semanal') {
+    var nombres = (b.dias || []).slice().sort(function (x, y) { return ((x + 6) % 7) - ((y + 6) % 7); }).map(function (d) { return PLURAL_DIAS[d]; });
+    cuando = 'Todos los ' + (nombres.length > 1 ? nombres.slice(0, -1).join(', ') + ' y ' + nombres[nombres.length - 1] : nombres[0]);
+  } else cuando = fechaTexto(b.fecha);
+  var horas = (b.tipo === 'dia' || !b.inicio) ? 'todo el día' : hora12(aMin(b.inicio)) + ' a ' + hora12(aMin(b.fin));
+  return cuando + ' · ' + horas + (b.motivo ? ' (' + b.motivo + ')' : '');
+}
+// Deja solo bloqueos con forma correcta (lo que llegue dañado se ignora).
+function limpiarBloqueos(lista) {
+  var res = [];
+  (Array.isArray(lista) ? lista : []).forEach(function (b) {
+    if (!b || typeof b.id !== 'string' || TIPOS_BLOQUEO.indexOf(b.tipo) < 0) return;
+    var n = { id: b.id, tipo: b.tipo, fecha: typeof b.fecha === 'string' ? b.fecha : '',
+      dias: Array.isArray(b.dias) ? b.dias.map(Number).filter(function (d) { return d >= 0 && d <= 6; }) : [],
+      inicio: typeof b.inicio === 'string' ? b.inicio : '', fin: typeof b.fin === 'string' ? b.fin : '',
+      motivo: typeof b.motivo === 'string' ? b.motivo.slice(0, 40) : '' };
+    if (n.tipo !== 'semanal' && !fechaValida(n.fecha)) return;
+    if (n.tipo === 'semanal' && !n.dias.length) return;
+    if ((n.tipo === 'rango' || n.inicio || n.fin) && !horasBloqueoValidas(n.inicio, n.fin)) return;
+    res.push(n);
+  });
+  return res;
+}
+
 /* ---------- Conexión con el servidor del proveedor ---------- */
 // La dirección vive solo en config.js (variable URL_SERVIDOR).
 var URL_SCRIPT = /^https:\/\/script\.google\.com\/(a\/macros\/[A-Za-z0-9.\-]+\/|macros\/)s\/[A-Za-z0-9_-]+\/exec$/;

@@ -140,6 +140,10 @@
           if (d.codigo === 'no_disponible' || d.codigo === 'no_existe') { problema(d.error); return; }
           throw new Error('error');
         }
+        if (d.diaBloqueado) {
+          $('estadoHoras').textContent = 'Ese día la barbería no atiende. Elige otro día.';
+          pintarHoras([]); return;
+        }
         var citas = d.ocupadas.map(function (o, i) { return { id: 'o' + i, fecha: fecha, inicio: o.inicio, duracion: o.duracion }; });
         var libres = horasLibres(citas, fecha, estado.duracion, null, ahora());
         $('estadoHoras').textContent = libres.length ? 'Toca la hora que prefieras.' : 'Ese día ya no hay horas libres con esta duración. Prueba otro día o menos tiempo.';
@@ -218,7 +222,7 @@
         b.disabled = false; textoModo();
         if (!d.ok) {
           if (d.codigo === 'no_disponible' || d.codigo === 'no_existe') { problema(d.error); return; }
-          mostrarError(d.error || 'No se pudo reservar.'); cargarHoras(); return;
+          cargarHoras(); mostrarError(d.error || 'No se pudo reservar.'); return;   // primero se recargan las horas (eso borra el error) y luego se muestra
         }
         c.id = d.id;
         mostrarListo(c, aviso, true);

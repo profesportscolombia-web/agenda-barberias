@@ -52,6 +52,13 @@ label.casilla{display:flex;gap:8px;align-items:flex-start;color:var(--texto)}
 .fila.hora{border-top-color:var(--suave)}
 .fila span{width:78px;padding:3px 6px;font-size:12px;color:var(--suave);flex:none}
 .fila:hover{background:#8881}
+.fila.bloqueada{background:repeating-linear-gradient(135deg,#8883 0 8px,#8886 8px 16px)}
+.fila .bloq{font-style:normal;font-size:13px;font-weight:700;color:var(--suave);padding:3px 6px;align-self:center}
+.dias{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.dias label.casilla{border:1px solid var(--borde);border-radius:8px;padding:8px 10px;min-height:40px;align-items:center;margin:0}
+.itemBloqueo{display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid var(--borde);padding:8px 0}
+.itemBloqueo:first-child{border-top:0}
+.itemBloqueo span{flex:1;font-size:14px}
 .citas{position:absolute;left:78px;right:4px;top:0}
 .cita{position:absolute;left:0;right:0;border:1px solid;border-left-width:6px;border-radius:6px;padding:3px 8px;overflow:hidden;font-size:14px;cursor:pointer;color:var(--texto)}
 .cita b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
