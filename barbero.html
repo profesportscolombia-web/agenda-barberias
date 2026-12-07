@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Agenda de la barbería</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div id="avisos" role="status" aria-live="polite"></div>
+<header>
+  <img id="logo" alt="Logo" class="oculto">
+  <h1 id="nombreBarberia">Agenda de la barbería</h1>
+  <div id="estado"></div>
+</header>
+<main>
+  <!-- ===== Inicio de sesión ===== -->
+  <section id="vistaLogin" class="oculto">
+    <div class="caja">
+      <h2>Entrar a tu agenda</h2>
+      <p class="nota" style="margin-top:0">Escribe la clave que te dio el proveedor del servicio.</p>
+      <label for="clave">Clave de la barbería</label>
+      <input id="clave" type="password" autocomplete="current-password" maxlength="80">
+      <label class="casilla"><input type="checkbox" id="verClave"> Mostrar la clave</label>
+      <label class="casilla"><input type="checkbox" id="recordarClave"> Recordar la clave en este aparato (solo en tu celular o computador personal)</label>
+      <div class="error" id="errorLogin" role="alert"></div>
+      <button class="principal ancho" id="entrar">Entrar</button>
+    </div>
+  </section>
+
+  <div id="problema" class="aviso oculto"></div>
+
+  <!-- ===== Aplicación ===== -->
+  <div id="app" class="oculto">
+    <div class="pestanas">
+      <button id="tabAgenda" class="sel">Agenda</button>
+      <button id="tabConfig">Configuración</button>
+    </div>
+
+    <section id="vistaAgenda">
+      <div class="nav">
+        <div class="fecha" id="titulo"></div>
+        <button id="ant" aria-label="Día anterior">&laquo; Anterior</button>
+        <button id="hoy">Hoy</button>
+        <button id="sig" aria-label="Día siguiente">Siguiente &raquo;</button>
+        <input type="date" id="irfecha" aria-label="Ir a una fecha">
+      </div>
+      <div class="barra">
+        <button class="principal" id="nueva">+ Nueva cita</button>
+        <button id="actualizar">Actualizar</button>
+        <button id="csv">Exportar a CSV</button>
+        <button id="copia">Hacer copia</button>
+        <button id="restaurar">Subir copia</button>
+        <input type="file" id="archivo" accept=".json,application/json" hidden>
+      </div>
+      <div id="mensaje"></div>
+      <div class="agenda" id="agenda"></div>
+      <p class="nota">Toca una franja libre para crear una cita. Toca una cita para ver sus datos (★ = la reservó el cliente). La agenda se actualiza sola cada minuto. Los recordatorios con sonido solo suenan con esta página abierta; para que suenen con la app cerrada, usa «Agregar al calendario del celular» en cada cita.</p>
+    </section>
+
+    <section id="vistaConfig" class="oculto">
+      <div class="caja">
+        <h2>Tu barbería</h2>
+        <label for="cNombre">Nombre de la barbería</label>
+        <input id="cNombre" maxlength="40">
+        <label for="cLogo">Logo o imagen (se reduce a 160 px)</label>
+        <input type="file" id="cLogo" accept="image/png,image/jpeg,image/webp,image/gif">
+        <div class="botones"><button id="quitarLogo" type="button">Quitar logo</button></div>
+        <div class="colores">
+          <div><label for="cPrincipal">Principal</label><input type="color" id="cPrincipal"></div>
+          <div><label for="cAcento">Acento</label><input type="color" id="cAcento"></div>
+          <div><label for="cFondo">Fondo</label><input type="color" id="cFondo"></div>
+        </div>
+        <div class="vista" id="vista">
+          <div class="vh" id="vistaCab"><img id="vistaLogo" alt="" class="oculto"><span id="vistaNombre"></span></div>
+          <div class="vc">
+            <span class="vb" id="vistaB1">Reservar</span><span class="vb" id="vistaB2">Corte 30 min</span>
+            <p style="margin:8px 0 0;font-size:13px">Así se verá la agenda y la página de tus clientes.</p>
+          </div>
+        </div>
+        <div class="botones"><button id="coloresOriginales" type="button">Volver a los colores originales</button></div>
+      </div>
+
+      <div class="caja">
+        <h2>WhatsApp y recordatorios</h2>
+        <label for="cWhatsapp">WhatsApp de la barbería (con o sin 57)</label>
+        <input id="cWhatsapp" type="tel" inputmode="tel" maxlength="20" placeholder="Ejemplo inventado: 3001234567">
+        <label for="cRecordar">Recordatorio de siempre</label>
+        <select id="cRecordar">
+          <option value="30">30 minutos antes</option><option value="15">15 minutos antes</option>
+          <option value="10">10 minutos antes</option><option value="5">5 minutos antes</option>
+        </select>
+        <div class="botones"><button id="permisoNotif" type="button">Permitir notificaciones del navegador</button></div>
+        <p class="nota" id="estadoNotif"></p>
+      </div>
+
+      <div class="error" id="errorConfig" role="alert"></div>
+      <div class="botones">
+        <button class="principal" id="guardarConfig">Guardar configuración</button>
+      </div>
+
+      <div class="caja" style="margin-top:14px">
+        <h2>Enlace para tus clientes</h2>
+        <p class="nota" style="margin-top:0">Compártelo por WhatsApp, Instagram o en un cartel con código QR. Cuando cambies logo o colores, el enlace NO cambia.</p>
+        <div class="dato"><input id="enlaceClientes" readonly aria-label="Enlace de clientes"><button id="copiarEnlace" type="button">Copiar</button></div>
+      </div>
+
+      <div class="caja">
+        <h2>Cambiar mi clave</h2>
+        <label for="claveNueva">Clave nueva (mínimo 8 caracteres)</label>
+        <input id="claveNueva" type="password" autocomplete="new-password" maxlength="80">
+        <label for="claveNueva2">Repite la clave nueva</label>
+        <input id="claveNueva2" type="password" autocomplete="new-password" maxlength="80">
+        <div class="error" id="errorClave" role="alert"></div>
+        <div class="botones"><button id="cambiarClave">Cambiar clave</button><button id="salir" class="peligro">Cerrar sesión</button></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<dialog id="dlg">
+  <form id="form" method="dialog" novalidate>
+    <h2 id="dlgTitulo" style="margin:0 0 4px">Nueva cita</h2>
+    <label for="nombre">Nombre del cliente</label>
+    <input id="nombre" maxlength="60" autocomplete="off">
+    <label for="telefono">Celular del cliente (opcional)</label>
+    <input id="telefono" type="tel" inputmode="tel" maxlength="20" autocomplete="off">
+    <label for="fecha">Fecha</label>
+    <input type="date" id="fecha">
+    <label for="duracion">Duración</label>
+    <select id="duracion">
+      <option value="30">30 minutos</option>
+      <option value="60">1 hora</option>
+      <option value="90">1 hora 30 minutos</option>
+    </select>
+    <label for="hora">Hora de inicio (solo horas libres)</label>
+    <select id="hora"></select>
+    <label for="servicio">Servicio</label>
+    <select id="servicio"><option>Corte</option><option>Barba</option><option>Uñas</option></select>
+    <label for="recordar">Recordatorio para ti</label>
+    <select id="recordar">
+      <option value="0">El de siempre</option>
+      <option value="30">30 minutos antes</option><option value="15">15 minutos antes</option>
+      <option value="10">10 minutos antes</option><option value="5">5 minutos antes</option>
+    </select>
+    <div class="error" id="error" role="alert"></div>
+    <div class="botones">
+      <button type="button" id="cancelar">Cancelar</button>
+      <button type="submit" class="principal" id="guardar">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgDetalle">
+  <div class="detalle" id="detalle"></div>
+  <div class="botones">
+    <button id="dEditar">Editar</button>
+    <button id="dCalendario">Agregar al calendario del celular</button>
+    <button id="dWhatsapp">Escribir al cliente</button>
+    <button id="dBorrar" class="peligro">Borrar</button>
+    <button id="dCerrar">Cerrar</button>
+  </div>
+</dialog>
+
+<script src="config.js"></script>
+<script src="comun.js"></script>
+<script src="api.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var idB = idDeBarberia(location.search);
+  var K_CLAVE = 'filo.clave.' + idB, K_CITAS = 'filo.citas.' + idB;
+  var clave = '';
+  var citas = [];
+  var cfg = configPorDefecto();
+  var diaActual = hoyISO();
+  var editando = null, detalleId = null, citaOriginal = null;
+  var ultimaAct = null, errorLinea = '';
+  var avisadas = {};
+  var borrador = { logo: '' };
+  var timerAct = null, timerRec = null;
+  try { avisadas = JSON.parse(sessionStorage.getItem('avisadas') || '{}'); } catch (e) { avisadas = {}; }
+
+  function problema(t) {
+    $('vistaLogin').classList.add('oculto'); $('app').classList.add('oculto');
+    $('problema').textContent = t; $('problema').classList.remove('oculto');
+  }
+  function avisar(t) {
+    var m = $('mensaje'); m.innerHTML = '';
+    if (!t) return;
+    var d = document.createElement('div'); d.className = 'aviso'; d.textContent = t; m.appendChild(d);
+    setTimeout(function () { if (m.firstChild === d) m.innerHTML = ''; }, 7000);
+  }
+  function ahora() { var n = new Date(); return { fecha: hoyISO(n), min: n.getHours() * 60 + n.getMinutes() }; }
+
+  function llamar(accion, datos) {
+    var cuerpo = { accion: accion, b: idB, clave: clave };
+    Object.keys(datos || {}).forEach(function (k) { cuerpo[k] = datos[k]; });
+    return llamarServidor(cuerpo);
+  }
+  // Si el servidor dice que ya no hay servicio o la clave cambió, se cierra la sesión.
+  function respuestaGrave(d) {
+    if (d && d.codigo === 'no_disponible') { detenerTemporizadores(); problema(d.error); return true; }
+    if (d && d.codigo === 'clave') { detenerTemporizadores(); olvidarClave(); mostrarLogin('La clave ya no es válida. Escríbela de nuevo.'); return true; }
+    return false;
+  }
+
+  /* ---- Tema ---- */
+  function aplicarTema() {
+    var t = derivarTema(cfg);
+    Object.keys(t).forEach(function (k) { document.documentElement.style.setProperty(k, t[k]); });
+    $('nombreBarberia').textContent = cfg.nombre;
+    document.title = 'Agenda - ' + cfg.nombre;
+    if (cfg.logo) { $('logo').src = cfg.logo; $('logo').classList.remove('oculto'); } else { $('logo').classList.add('oculto'); }
+  }
+  function colorServicio(s) { return s === 'Corte' ? cfg.principal : s === 'Barba' ? cfg.acento : '#ff7a66'; }
+
+  /* ---- Sesión ---- */
+  function olvidarClave() { clave = ''; try { localStorage.removeItem(K_CLAVE); } catch (e) { /* nada */ } }
+  function mostrarLogin(msg) {
+    $('app').classList.add('oculto'); $('problema').classList.add('oculto'); $('vistaLogin').classList.remove('oculto');
+    $('errorLogin').textContent = msg || ''; $('clave').value = ''; $('estado').textContent = '';
+  }
+  function detenerTemporizadores() { clearInterval(timerAct); clearInterval(timerRec); timerAct = timerRec = null; }
+
+  function iniciarSesion(laClave, recordar, silencioso) {
+    clave = laClave;
+    $('errorLogin').textContent = silencioso ? '' : 'Entrando...';
+    return llamar('config_leer').then(function (d) {
+      if (!d.ok) {
+        if (d.codigo === 'no_disponible') { problema(d.error); return; }
+        if (d.codigo === 'clave' && silencioso) { olvidarClave(); mostrarLogin(''); return; }
+        clave = ''; $('errorLogin').textContent = d.error || 'No se pudo entrar.'; if (silencioso) mostrarLogin(d.error); return;
+      }
+      cfg = limpiarConfig(d.config);
+      try { if (recordar) localStorage.setItem(K_CLAVE, clave); else localStorage.removeItem(K_CLAVE); } catch (e) { /* nada */ }
+      $('vistaLogin').classList.add('oculto'); $('problema').classList.add('oculto'); $('app').classList.remove('oculto');
+      aplicarTema(); dibujar();
+      iniciarTemporizadores();
+      return refrescar(false);
+    }).catch(function () {
+      if (silencioso) {
+        // Sin internet: se muestra la última copia guardada en este aparato.
+        var copia = null;
+        try { copia = JSON.parse(localStorage.getItem(K_CITAS) || 'null'); } catch (e) { copia = null; }
+        if (copia && copia.citas) {
+          var r = limpiarCitas(copia.citas); if (r.ok) citas = r.citas;
+          if (copia.config) cfg = limpiarConfig(copia.config);
+          $('vistaLogin').classList.add('oculto'); $('app').classList.remove('oculto');
+          errorLinea = 'sin conexión'; aplicarTema(); dibujar(); pintarEstado(); iniciarTemporizadores(); return;
+        }
+      }
+      clave = ''; $('errorLogin').textContent = 'No se pudo conectar. Revisa tu internet e intenta de nuevo.';
+      if (silencioso) mostrarLogin('No se pudo conectar. Revisa tu internet e intenta de nuevo.');
+    });
+  }
+  $('entrar').addEventListener('click', function () {
+    var c = $('clave').value;
+    if (!c) { $('errorLogin').textContent = 'Escribe tu clave.'; return; }
+    iniciarSesion(c, $('recordarClave').checked, false);
+  });
+  $('clave').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('entrar').click(); });
+  $('verClave').addEventListener('change', function () { $('clave').type = this.checked ? 'text' : 'password'; });
+  $('salir').addEventListener('click', function () {
+    if (!confirm('¿Cerrar sesión? Tendrás que escribir la clave otra vez.')) return;
+    detenerTemporizadores(); olvidarClave(); try { localStorage.removeItem(K_CITAS); } catch (e) { /* nada */ }
+    citas = []; mostrarLogin('');
+  });
+
+  function iniciarTemporizadores() {
+    detenerTemporizadores();
+    timerAct = setInterval(function () {
+      if (!document.hidden && !$('dlg').open && !$('dlgDetalle').open && !$('vistaAgenda').classList.contains('oculto')) refrescar(false);
+    }, 60000);
+    timerRec = setInterval(revisarRecordatorios, 15000); revisarRecordatorios();
+  }
+
+  function pintarEstado() {
+    var e = $('estado');
+    if (errorLinea) e.textContent = 'Sin conexión: se ve la última copia';
+    else e.textContent = ultimaAct ? 'En línea · actualizado ' + hora12(ultimaAct.getHours() * 60 + ultimaAct.getMinutes()) : 'Conectando...';
+  }
+  function refrescar(manual) {
+    return llamar('listar').then(function (d) {
+      if (!d.ok) {
+        if (respuestaGrave(d)) return;
+        errorLinea = d.error || 'Error'; if (manual) avisar(errorLinea); pintarEstado(); return;
+      }
+      var r = limpiarCitas(d.citas);
+      if (!r.ok) { errorLinea = r.error; avisar('La hoja tiene una fila dañada: ' + r.error); pintarEstado(); return; }
+      errorLinea = ''; citas = r.citas; ultimaAct = new Date();
+      try { localStorage.setItem(K_CITAS, JSON.stringify({ citas: citas, config: cfg })); } catch (e) { /* nada */ }
+      dibujar(); pintarEstado();
+      if (manual) avisar('Agenda actualizada.');
+    }).catch(function () {
+      errorLinea = 'sin conexión'; pintarEstado();
+      if (manual) avisar('No hay conexión. Se muestra la última copia guardada en este aparato.');
+    });
+  }
+
+  /* ---- Agenda ---- */
+  var ALTO = 44;
+  function dibujar() {
+    $('titulo').textContent = fechaTexto(diaActual);
+    $('irfecha').value = diaActual;
+    var ag = $('agenda'); ag.innerHTML = '';
+    for (var m = INICIO; m < FIN; m += PASO) {
+      (function (m) {
+        var f = document.createElement('div');
+        f.className = 'fila' + (m % 60 === 0 ? ' hora' : '');
+        var s = document.createElement('span'); s.textContent = hora12(m); f.appendChild(s);
+        f.addEventListener('click', function () { abrir(null, m); });
+        ag.appendChild(f);
+      })(m);
+    }
+    var cont = document.createElement('div'); cont.className = 'citas';
+    citas.filter(function (c) { return c.fecha === diaActual; }).forEach(function (c) {
+      var ini = aMin(c.inicio), col = colorServicio(c.servicio);
+      var d = document.createElement('div');
+      d.className = 'cita';
+      d.style.top = ((ini - INICIO) / PASO * ALTO + 1) + 'px';
+      d.style.height = (c.duracion / PASO * ALTO - 2) + 'px';
+      d.style.borderColor = col; d.style.background = hexConAlfa(col, 0.28);
+      d.addEventListener('click', function (e) { e.stopPropagation(); verDetalle(c.id); });
+      var b = document.createElement('b'); b.textContent = (c.origen === 'cliente' ? '★ ' : '') + c.nombre;
+      var sm = document.createElement('small'); sm.textContent = c.servicio + ' · ' + hora12(ini) + ' a ' + hora12(ini + c.duracion);
+      d.appendChild(b); d.appendChild(sm);
+      cont.appendChild(d);
+    });
+    ag.appendChild(cont);
+  }
+
+  /* ---- Detalle de una cita ---- */
+  function citaPorId(id) { return citas.filter(function (x) { return x.id === id; })[0]; }
+  function verDetalle(id) {
+    var c = citaPorId(id); if (!c) return;
+    detalleId = id;
+    var ini = aMin(c.inicio), cont = $('detalle'); cont.innerHTML = '';
+    function linea(t, fuerte) { var p = document.createElement('p'); if (fuerte) { var b = document.createElement('b'); b.textContent = t; p.appendChild(b); } else p.textContent = t; cont.appendChild(p); }
+    linea(c.nombre, true);
+    linea(c.servicio + ' · ' + textoDuracion(c.duracion));
+    linea(fechaTexto(c.fecha) + ' · ' + hora12(ini) + ' a ' + hora12(ini + c.duracion));
+    linea(c.telefono ? 'Celular: ' + c.telefono : 'Sin celular guardado');
+    linea('Tu recordatorio: ' + (c.recordar || cfg.recordarDefecto) + ' minutos antes' + (c.recordar ? '' : ' (el de siempre)'));
+    if (c.origen === 'cliente') {
+      var p = document.createElement('p'), e = document.createElement('span');
+      e.className = 'etiqueta'; e.textContent = 'Reservada por el cliente'; p.appendChild(e); cont.appendChild(p);
+      if (c.recordarCliente) linea('El cliente pidió aviso ' + c.recordarCliente + ' minutos antes (en su calendario).');
+    }
+    $('dEditar').disabled = c.fecha < hoyISO();
+    $('dWhatsapp').classList.toggle('oculto', !normalizarWhatsapp(c.telefono));
+    $('dlgDetalle').showModal();
+  }
+  $('dCerrar').addEventListener('click', function () { $('dlgDetalle').close(); });
+  $('dEditar').addEventListener('click', function () { $('dlgDetalle').close(); abrir(detalleId); });
+  $('dCalendario').addEventListener('click', function () {
+    var c = citaPorId(detalleId); if (!c) return;
+    descargarArchivo('cita-' + c.fecha + '-' + c.inicio.replace(':', '') + '.ics', 'text/calendar;charset=utf-8',
+      icsCita(c, c.recordar || cfg.recordarDefecto, { resumen: c.servicio + ': ' + c.nombre, descripcion: 'Cita en ' + cfg.nombre + (c.telefono ? '. Celular: ' + c.telefono : '') }));
+  });
+  $('dWhatsapp').addEventListener('click', function () {
+    var c = citaPorId(detalleId); if (!c) return;
+    var txt = 'Hola ' + c.nombre + ', te recuerdo tu cita de ' + c.servicio + ' en ' + cfg.nombre + ' el ' + fechaTexto(c.fecha) + ' a las ' + hora12(aMin(c.inicio)) + '.';
+    var url = enlaceWhatsapp(c.telefono, txt); if (url) window.open(url, '_blank', 'noopener');
+  });
+  $('dBorrar').addEventListener('click', function () {
+    var c = citaPorId(detalleId); if (!c) return;
+    if (!confirm('¿Borrar la cita de ' + c.nombre + ' (' + hora12(aMin(c.inicio)) + ')? Esto no se puede deshacer.')) return;
+    $('dlgDetalle').close();
+    llamar('borrar', { id: c.id }).then(function (d) { if (!d.ok && !respuestaGrave(d)) avisar(d.error); return refrescar(false); })
+      .catch(function () { avisar('No se pudo conectar. La cita NO se borró.'); });
+  });
+
+  /* ---- Formulario de cita ---- */
+  function llenarHoras(seleccion) {
+    var fecha = $('fecha').value, dur = parseInt($('duracion').value, 10);
+    var sel = $('hora'); sel.innerHTML = '';
+    if (!fechaValida(fecha) || fecha < hoyISO()) {
+      sel.disabled = true;
+      var o = document.createElement('option'); o.textContent = 'Elige una fecha de hoy en adelante'; sel.appendChild(o); return;
+    }
+    var conservar = (citaOriginal && citaOriginal.fecha === fecha) ? aMin(citaOriginal.inicio) : null;
+    var libres = horasLibres(citas, fecha, dur, editando, ahora(), conservar);
+    sel.disabled = libres.length === 0;
+    if (!libres.length) { var o2 = document.createElement('option'); o2.textContent = 'No hay horas libres con esta duración'; sel.appendChild(o2); return; }
+    libres.forEach(function (m) {
+      var o = document.createElement('option'); o.value = aHHMM(m);
+      o.textContent = hora12(m) + ' a ' + hora12(m + dur);
+      if (seleccion !== null && seleccion === m) o.selected = true;
+      sel.appendChild(o);
+    });
+  }
+  function abrir(id, minInicio) {
+    editando = id; citaOriginal = null; $('error').textContent = '';
+    var c = id ? citaPorId(id) : null;
+    if (c) citaOriginal = c;
+    $('dlgTitulo').textContent = c ? 'Editar cita' : 'Nueva cita';
+    $('nombre').value = c ? c.nombre : '';
+    $('telefono').value = c ? c.telefono : '';
+    $('fecha').value = c ? c.fecha : (diaActual < hoyISO() ? hoyISO() : diaActual);
+    $('fecha').min = hoyISO();
+    $('duracion').value = c ? String(c.duracion) : '60';
+    $('servicio').value = c ? c.servicio : 'Corte';
+    $('recordar').value = c ? String(c.recordar || 0) : '0';
+    var sel = c ? aMin(c.inicio) : (minInicio !== undefined ? minInicio : null);
+    llenarHoras(sel);
+    if (!c && minInicio !== undefined && $('hora').value !== aHHMM(minInicio)) { $('duracion').value = '30'; llenarHoras(minInicio); }
+    if (!$('dlg').open) $('dlg').showModal();
+    $('nombre').focus();
+  }
+  $('fecha').addEventListener('change', function () { llenarHoras(null); });
+  $('duracion').addEventListener('change', function () { llenarHoras($('hora').value ? aMin($('hora').value) : null); });
+  $('cancelar').addEventListener('click', function () { $('dlg').close(); });
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var c = {
+      id: editando || ('c' + Date.now() + Math.random().toString(36).slice(2, 6)),
+      nombre: $('nombre').value.trim(), telefono: $('telefono').value.trim(), fecha: $('fecha').value, inicio: $('hora').value,
+      duracion: parseInt($('duracion').value, 10), servicio: $('servicio').value, recordar: parseInt($('recordar').value, 10),
+      origen: citaOriginal ? citaOriginal.origen : 'barbero', recordarCliente: citaOriginal ? citaOriginal.recordarCliente : 0
+    };
+    var mismaFecha = citaOriginal && citaOriginal.fecha === c.fecha;
+    var err = validarCita(c, citas, mismaFecha ? '0000-00-00' : hoyISO());
+    if (err) { $('error').textContent = err; return; }
+    var b = $('guardar'); b.disabled = true;
+    llamar(editando ? 'editar' : 'crear', { cita: c }).then(function (d) {
+      b.disabled = false;
+      if (!d.ok) { if (respuestaGrave(d)) return; $('error').textContent = d.error || 'No se pudo guardar.'; refrescar(false); return; }
+      diaActual = c.fecha; $('dlg').close(); return refrescar(false);
+    }).catch(function () { b.disabled = false; $('error').textContent = 'No se pudo conectar. La cita NO se guardó.'; });
+  });
+
+  /* ---- Navegación ---- */
+  $('ant').addEventListener('click', function () { diaActual = sumaDiasISO(diaActual, -1); dibujar(); });
+  $('sig').addEventListener('click', function () { diaActual = sumaDiasISO(diaActual, 1); dibujar(); });
+  $('hoy').addEventListener('click', function () { diaActual = hoyISO(); dibujar(); });
+  $('irfecha').addEventListener('change', function () { if (fechaValida(this.value)) { diaActual = this.value; dibujar(); } });
+  $('nueva').addEventListener('click', function () { abrir(null); });
+  $('actualizar').addEventListener('click', function () { refrescar(true); });
+  function mostrarVista(cual) {
+    $('vistaAgenda').classList.toggle('oculto', cual !== 'agenda');
+    $('vistaConfig').classList.toggle('oculto', cual !== 'config');
+    $('tabAgenda').className = cual === 'agenda' ? 'sel' : ''; $('tabConfig').className = cual === 'config' ? 'sel' : '';
+    if (cual === 'config') llenarConfig();
+  }
+  $('tabAgenda').addEventListener('click', function () { mostrarVista('agenda'); });
+  $('tabConfig').addEventListener('click', function () { mostrarVista('config'); });
+
+  /* ---- Copias locales (CSV y JSON) ---- */
+  $('csv').addEventListener('click', function () {
+    if (!citas.length) { avisar('Todavía no hay citas para exportar.'); return; }
+    descargarArchivo('citas-barberia-' + hoyISO() + '.csv', 'text/csv;charset=utf-8', '﻿' + aCSV(citas));
+  });
+  $('copia').addEventListener('click', function () {
+    descargarArchivo('copia-agenda-barberia-' + hoyISO() + '.json', 'application/json',
+      JSON.stringify({ app: 'agenda-barberia', version: 3, fecha: hoyISO(), citas: citas }, null, 2));
+    avisar('Copia descargada. Guárdala en un lugar seguro. Lleva nombres y celulares de tus clientes: no la publiques.');
+  });
+  $('restaurar').addEventListener('click', function () { $('archivo').click(); });
+  $('archivo').addEventListener('change', function () {
+    var f = this.files[0]; this.value = ''; if (!f) return;
+    var r = new FileReader();
+    r.onload = function () {
+      var res = leerCopia(String(r.result));
+      if (!res.ok) { avisar(res.error); return; }
+      var futuras = res.citas.filter(function (c) { return c.fecha >= hoyISO(); });
+      if (!futuras.length) { avisar('La copia no tiene citas de hoy en adelante.'); return; }
+      if (!confirm('Se agregarán a la agenda las ' + futuras.length + ' citas de hoy en adelante que traiga la copia (las que se crucen con otras no se suben). ¿Continuar?')) return;
+      llamar('importar', { citas: futuras }).then(function (d) {
+        if (!d.ok) { if (!respuestaGrave(d)) avisar(d.error || 'No se pudo subir.'); return; }
+        avisar('Se subieron ' + d.importadas + ' citas' + (d.rechazadas.length ? '; ' + d.rechazadas.length + ' no se pudieron subir.' : '.'));
+        return refrescar(false);
+      }).catch(function () { avisar('No se pudo conectar. No se subió nada.'); });
+    };
+    r.readAsText(f);
+  });
+
+  /* ---- Recordatorios (solo suenan con esta página abierta) ---- */
+  function pitar() {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return;
+      var ac = new Ctx(), o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = 880; g.gain.value = 0.2; o.connect(g); g.connect(ac.destination);
+      o.start(); o.stop(ac.currentTime + 0.25);
+      setTimeout(function () { try { ac.close(); } catch (e) { /* ya cerrado */ } }, 600);
+    } catch (e) { /* sin sonido: no pasa nada */ }
+  }
+  function mostrarRecordatorio(texto) {
+    var d = document.createElement('div'); d.className = 'recordatorio';
+    var s = document.createElement('span'); s.textContent = texto;
+    var b = document.createElement('button'); b.textContent = 'Listo'; b.addEventListener('click', function () { d.remove(); });
+    d.appendChild(s); d.appendChild(b); $('avisos').appendChild(d);
+    setTimeout(function () { d.remove(); }, 5 * 60 * 1000);
+  }
+  function revisarRecordatorios() {
+    var n = new Date();
+    var ah = { fecha: hoyISO(n), min: n.getHours() * 60 + n.getMinutes() + n.getSeconds() / 60 };
+    citasPorAvisar(citas, ah, cfg.recordarDefecto, avisadas).forEach(function (x) {
+      avisadas[x.clave] = true;
+      try { sessionStorage.setItem('avisadas', JSON.stringify(avisadas)); } catch (e) { /* nada */ }
+      var faltan = Math.max(1, Math.round(aMin(x.cita.inicio) - ah.min));
+      var texto = 'En ' + faltan + ' min: ' + x.cita.servicio + ' con ' + x.cita.nombre + ' (' + hora12(aMin(x.cita.inicio)) + ')';
+      mostrarRecordatorio(texto); pitar();
+      try { if (window.Notification && Notification.permission === 'granted') new Notification(cfg.nombre, { body: texto }); } catch (e) { /* algunos celulares no lo permiten */ }
+    });
+  }
+  function pintarNotif() {
+    var t;
+    if (!window.Notification) t = 'Este navegador no ofrece notificaciones. Sigues viendo el aviso en pantalla y oyendo el sonido.';
+    else if (Notification.permission === 'granted') t = 'Notificaciones permitidas. Recuerda: solo avisan mientras esta página esté abierta.';
+    else if (Notification.permission === 'denied') t = 'Las notificaciones están bloqueadas. Se pueden permitir desde los ajustes del navegador para este sitio.';
+    else t = 'Todavía no has dado permiso.';
+    $('estadoNotif').textContent = t + ' Para que suene con la app cerrada, usa «Agregar al calendario del celular» en cada cita.';
+  }
+  $('permisoNotif').addEventListener('click', function () {
+    if (!window.Notification) { pintarNotif(); return; }
+    Notification.requestPermission().then(pintarNotif, pintarNotif);
+  });
+
+  /* ---- Configuración (se guarda en el servidor) ---- */
+  function llenarConfig() {
+    $('cNombre').value = cfg.nombre; $('cPrincipal').value = cfg.principal; $('cAcento').value = cfg.acento; $('cFondo').value = cfg.fondo;
+    $('cWhatsapp').value = cfg.whatsapp; $('cRecordar').value = String(cfg.recordarDefecto);
+    $('errorConfig').textContent = ''; $('errorClave').textContent = ''; borrador.logo = cfg.logo; pintarNotif(); pintarVista();
+    $('enlaceClientes').value = enlacesBarberia(location.href.split('?')[0].replace(/[^\/]*$/, ''), idB).clientes;
+  }
+  function leerFormularioConfig() {
+    return limpiarConfig({ nombre: $('cNombre').value, logo: borrador.logo, principal: $('cPrincipal').value, acento: $('cAcento').value, fondo: $('cFondo').value,
+      whatsapp: $('cWhatsapp').value, recordarDefecto: $('cRecordar').value });
+  }
+  function pintarVista() {
+    var c = leerFormularioConfig(), t = derivarTema(c), v = $('vista');
+    v.style.background = t['--fondo']; v.style.color = t['--texto'];
+    $('vistaCab').style.background = t['--cabecera']; $('vistaCab').style.borderBottom = '2px solid ' + c.principal;
+    $('vistaNombre').textContent = c.nombre;
+    if (c.logo) { $('vistaLogo').src = c.logo; $('vistaLogo').classList.remove('oculto'); } else $('vistaLogo').classList.add('oculto');
+    $('vistaB1').style.background = c.principal; $('vistaB1').style.color = t['--sobrePrincipal'];
+    $('vistaB2').style.background = hexConAlfa(c.acento, 0.28); $('vistaB2').style.border = '1px solid ' + c.acento;
+  }
+  ['cNombre', 'cPrincipal', 'cAcento', 'cFondo'].forEach(function (id) { $(id).addEventListener('input', pintarVista); });
+  $('coloresOriginales').addEventListener('click', function () {
+    $('cPrincipal').value = COLORES_DEFECTO.principal; $('cAcento').value = COLORES_DEFECTO.acento; $('cFondo').value = COLORES_DEFECTO.fondo; pintarVista();
+  });
+  $('quitarLogo').addEventListener('click', function () { borrador.logo = ''; $('cLogo').value = ''; pintarVista(); });
+  $('copiarEnlace').addEventListener('click', function () { copiarTexto($('enlaceClientes').value, $('enlaceClientes')); avisar('Enlace copiado.'); });
+
+  // Reduce la imagen a máximo LADO_LOGO px y la deja por debajo de MAX_LOGO caracteres.
+  function reducirLogo(img) {
+    var k = Math.min(1, LADO_LOGO / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+    var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(img, 0, 0, w, h);
+    var url = cv.toDataURL('image/png');
+    if (url.length <= MAX_LOGO) return url;
+    var cv2 = document.createElement('canvas'); cv2.width = w; cv2.height = h;
+    var g = cv2.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+    var calidades = [0.85, 0.7, 0.5, 0.35];
+    for (var i = 0; i < calidades.length; i++) {
+      url = cv2.toDataURL('image/jpeg', calidades[i]);
+      if (url.length <= MAX_LOGO) return url;
+    }
+    return '';
+  }
+  $('cLogo').addEventListener('change', function () {
+    var f = this.files[0]; if (!f) return;
+    if (f.size > 8 * 1024 * 1024) { $('errorConfig').textContent = 'La imagen pesa demasiado (máximo 8 MB).'; return; }
+    var fr = new FileReader();
+    fr.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var url = reducirLogo(img);
+        if (!url || !logoValido(url)) { $('errorConfig').textContent = 'El logo quedó muy pesado. Prueba con una imagen más sencilla (pocos colores).'; return; }
+        borrador.logo = url; $('errorConfig').textContent = ''; pintarVista();
+      };
+      img.onerror = function () { $('errorConfig').textContent = 'No se pudo leer esa imagen. Prueba con otra (PNG o JPG).'; };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(f);
+  });
+  $('guardarConfig').addEventListener('click', function () {
+    if ($('cWhatsapp').value.trim() && !normalizarWhatsapp($('cWhatsapp').value)) { $('errorConfig').textContent = 'El número de WhatsApp no parece válido.'; return; }
+    var c = leerFormularioConfig();
+    var b = $('guardarConfig'); b.disabled = true; $('errorConfig').textContent = 'Guardando...';
+    llamar('config_guardar', { config: { nombre: c.nombre, logo: c.logo, principal: c.principal, acento: c.acento, fondo: c.fondo, whatsapp: c.whatsapp, recordarDefecto: c.recordarDefecto } })
+      .then(function (d) {
+        b.disabled = false;
+        if (!d.ok) { if (respuestaGrave(d)) return; $('errorConfig').textContent = d.error || 'No se pudo guardar.'; return; }
+        cfg = limpiarConfig(d.config); aplicarTema(); dibujar();
+        $('errorConfig').textContent = ''; avisar('Configuración guardada. Tus clientes ya ven los cambios.'); mostrarVista('agenda');
+      }).catch(function () { b.disabled = false; $('errorConfig').textContent = 'No se pudo conectar. No se guardó nada.'; });
+  });
+  $('cambiarClave').addEventListener('click', function () {
+    var a = $('claveNueva').value, b2 = $('claveNueva2').value;
+    if (a.length < 8) { $('errorClave').textContent = 'La clave nueva debe tener al menos 8 caracteres.'; return; }
+    if (a !== b2) { $('errorClave').textContent = 'Las dos claves no son iguales.'; return; }
+    llamar('cambiar_clave', { nueva: a }).then(function (d) {
+      if (!d.ok) { if (!respuestaGrave(d)) $('errorClave').textContent = d.error || 'No se pudo cambiar.'; return; }
+      var estabaGuardada = false;
+      try { estabaGuardada = localStorage.getItem(K_CLAVE) !== null; } catch (e) { /* nada */ }
+      clave = a;
+      if (estabaGuardada) { try { localStorage.setItem(K_CLAVE, clave); } catch (e) { /* nada */ } }
+      $('claveNueva').value = ''; $('claveNueva2').value = ''; $('errorClave').textContent = '';
+      avisar('Clave cambiada. Guárdala en un lugar seguro: si la olvidas, pídele al proveedor que la restablezca.');
+    }).catch(function () { $('errorClave').textContent = 'No se pudo conectar. La clave no cambió.'; });
+  });
+
+  /* ---- Arranque ---- */
+  if (!idB) { problema('El enlace está incompleto. Pídele al proveedor del servicio tu enlace de barbería.'); return; }
+  if (!servidorListo(URL_SERVIDOR)) { problema(textoSinServidor()); return; }
+  var guardada = '';
+  try { guardada = localStorage.getItem(K_CLAVE) || ''; } catch (e) { guardada = ''; }
+  if (guardada) iniciarSesion(guardada, true, true); else mostrarLogin('');
+})();
+</script>
+</body>
+</html>

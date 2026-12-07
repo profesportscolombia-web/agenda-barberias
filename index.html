@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Filo - agenda para barberías (nombre provisional)</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <h1 id="nombre">Filo</h1>
+  <div id="estado">nombre provisional</div>
+</header>
+<main class="angosto">
+  <h2 style="font-size:22px">La agenda de tu barbería, sin complicarte</h2>
+  <p>Tus clientes reservan solos desde su celular. Tú ves todo en una agenda clara, con tu nombre, tu logo y tus colores.</p>
+  <ul>
+    <li>Horario de 8:00 a. m. a 8:00 p. m., citas de 30 minutos, 1 hora o 1 hora y media.</li>
+    <li>Servicios: corte, barba y uñas.</li>
+    <li>Sin cruces: dos clientes nunca toman la misma hora.</li>
+    <li>El cliente agrega su cita al calendario con alarma y te avisa por WhatsApp.</li>
+    <li>Recordatorios para ti con aviso y sonido.</li>
+    <li>No instalas nada: se abre desde el celular.</li>
+  </ul>
+  <p class="nota">El servicio lo administra su proveedor: él te entrega tu enlace y tu clave. Para conocer las condiciones, escríbele.</p>
+
+  <div class="caja">
+    <h2>Ya tengo mi código</h2>
+    <label for="codigo">Código de tu barbería (6 letras y números)</label>
+    <input id="codigo" maxlength="6" autocomplete="off" autocapitalize="none" placeholder="Ejemplo: b7k2q9">
+    <div class="error" id="error" role="alert"></div>
+    <div class="botones">
+      <button class="principal" id="irBarbero">Entrar a mi agenda</button>
+      <button id="irClientes">Ver página de reservas</button>
+    </div>
+  </div>
+  <p class="nota"><a href="admin.html">Administración del servicio</a> (solo proveedor)</p>
+  <p class="nota">Nombre provisional: se puede cambiar antes de publicar de verdad.</p>
+</main>
+<script src="config.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  if (typeof NOMBRE_SERVICIO === 'string') { $('nombre').textContent = NOMBRE_SERVICIO; }
+  function codigo() {
+    var c = $('codigo').value.trim().toLowerCase();
+    if (!/^[a-z0-9]{6}$/.test(c)) { $('error').textContent = 'El código tiene 6 letras y números. Revísalo.'; return ''; }
+    $('error').textContent = ''; return c;
+  }
+  $('irBarbero').addEventListener('click', function () { var c = codigo(); if (c) location.href = 'barbero.html?b=' + c; });
+  $('irClientes').addEventListener('click', function () { var c = codigo(); if (c) location.href = 'clientes.html?b=' + c; });
+})();
+</script>
+</body>
+</html>

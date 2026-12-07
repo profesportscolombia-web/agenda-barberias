@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Administración del servicio</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <h1>Administración del servicio</h1>
+  <div id="estado"></div>
+</header>
+<main>
+  <p class="aviso">Página solo para el proveedor. No compartas este enlace ni tu clave de administrador.</p>
+  <div id="problema" class="aviso oculto"></div>
+
+  <section id="vistaLogin">
+    <div class="caja">
+      <h2>Entrar</h2>
+      <label for="claveAdmin">Clave de administrador</label>
+      <input id="claveAdmin" type="password" autocomplete="off" maxlength="80">
+      <div class="error" id="errorLogin" role="alert"></div>
+      <button class="principal ancho" id="entrar">Entrar</button>
+      <p class="nota">La clave no se guarda en este aparato: al cerrar o recargar la página hay que escribirla otra vez.</p>
+    </div>
+  </section>
+
+  <div id="app" class="oculto">
+    <div class="caja">
+      <h2>Crear una barbería nueva</h2>
+      <label for="nNombre">Nombre de la barbería</label>
+      <input id="nNombre" maxlength="40" placeholder="Ejemplo inventado: Barbería El Corte Fino">
+      <label for="nVence">Vence el (déjalo vacío si no vence)</label>
+      <input id="nVence" type="date">
+      <label for="nNotas">Notas internas (opcional; no pongas datos de clientes)</label>
+      <input id="nNotas" maxlength="300">
+      <div class="error" id="errorCrear" role="alert"></div>
+      <button class="principal ancho" id="crear">Crear barbería</button>
+    </div>
+
+    <div class="tarjeta oculto" id="entrega">
+      <h2 id="entregaTitulo">Datos para entregar</h2>
+      <p class="aviso">La clave se muestra UNA sola vez. Cópiala ahora y entrégala al barbero por un canal privado. Si se pierde, usa «Restablecer clave».</p>
+      <label>Nombre</label><div class="dato"><input id="eNombre" readonly></div>
+      <label>Código de la barbería</label><div class="dato"><input id="eId" readonly><button data-copiar="eId" type="button">Copiar</button></div>
+      <label>Clave</label><div class="dato"><input id="eClave" readonly><button data-copiar="eClave" type="button">Copiar</button></div>
+      <label>Enlace del barbero (agenda)</label><div class="dato"><input id="eBarbero" readonly><button data-copiar="eBarbero" type="button">Copiar</button></div>
+      <label>Enlace de los clientes (reservas)</label><div class="dato"><input id="eClientes" readonly><button data-copiar="eClientes" type="button">Copiar</button></div>
+      <button class="ancho" id="copiarTodo" type="button">Copiar todo en un mensaje</button>
+      <button class="ancho" id="cerrarEntrega" type="button">Ya lo copié: ocultar</button>
+    </div>
+
+    <div class="botones"><button id="actualizar">Actualizar lista</button><button id="salir" class="peligro">Salir</button></div>
+    <h2 style="margin-top:18px">Barberías</h2>
+    <div id="lista"></div>
+    <p class="nota" id="notaLista"></p>
+  </div>
+</main>
+
+<script src="config.js"></script>
+<script src="comun.js"></script>
+<script src="api.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var claveAdmin = '';
+  var baseUrl = location.href.split('?')[0].split('#')[0].replace(/[^\/]*$/, '');
+
+  function llamar(accion, datos) {
+    var cuerpo = { accion: accion, claveAdmin: claveAdmin };
+    Object.keys(datos || {}).forEach(function (k) { cuerpo[k] = datos[k]; });
+    return llamarServidor(cuerpo, 60000);   // crear una hoja puede tardar unos segundos
+  }
+  function problema(t) { $('problema').textContent = t; $('problema').classList.toggle('oculto', !t); }
+  function salir() { claveAdmin = ''; $('app').classList.add('oculto'); $('vistaLogin').classList.remove('oculto'); $('claveAdmin').value = ''; $('estado').textContent = ''; }
+  function hoyMas(dias) { return sumaDiasISO(hoyISO(), dias); }
+
+  $('entrar').addEventListener('click', function () {
+    var c = $('claveAdmin').value;
+    if (!c) { $('errorLogin').textContent = 'Escribe tu clave.'; return; }
+    if (!servidorListo(URL_SERVIDOR)) { $('errorLogin').textContent = textoSinServidor(); return; }
+    claveAdmin = c; $('errorLogin').textContent = 'Entrando...';
+    llamar('admin_listar').then(function (d) {
+      if (!d.ok) { claveAdmin = ''; $('errorLogin').textContent = d.error || 'No se pudo entrar.'; return; }
+      $('errorLogin').textContent = ''; $('vistaLogin').classList.add('oculto'); $('app').classList.remove('oculto');
+      $('nVence').value = hoyMas(30); $('estado').textContent = 'Conectado';
+      pintarLista(d.barberias);
+    }).catch(function () { claveAdmin = ''; $('errorLogin').textContent = 'No se pudo conectar. Revisa la dirección en config.js y tu internet.'; });
+  });
+  $('claveAdmin').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('entrar').click(); });
+  $('salir').addEventListener('click', salir);
+
+  function recargar() {
+    return llamar('admin_listar').then(function (d) {
+      if (!d.ok) { if (d.codigo === 'clave') { salir(); $('errorLogin').textContent = d.error; } else problema(d.error); return; }
+      problema(''); pintarLista(d.barberias);
+    }).catch(function () { problema('No se pudo conectar.'); });
+  }
+  $('actualizar').addEventListener('click', recargar);
+
+  function mostrarEntrega(titulo, nombre, id, claveTexto) {
+    var e = enlacesBarberia(baseUrl, id);
+    $('entregaTitulo').textContent = titulo;
+    $('eNombre').value = nombre; $('eId').value = id; $('eClave').value = claveTexto; $('eBarbero').value = e.barbero; $('eClientes').value = e.clientes;
+    $('entrega').classList.remove('oculto'); $('entrega').scrollIntoView();
+  }
+  document.querySelectorAll('[data-copiar]').forEach(function (b) {
+    b.addEventListener('click', function () { var c = $(b.getAttribute('data-copiar')); copiarTexto(c.value, c); b.textContent = 'Copiado'; setTimeout(function () { b.textContent = 'Copiar'; }, 1500); });
+  });
+  $('copiarTodo').addEventListener('click', function () {
+    var t = 'Tu agenda de ' + $('eNombre').value + '\nEnlace del barbero: ' + $('eBarbero').value + '\nClave: ' + $('eClave').value +
+      '\n\nEnlace para tus clientes: ' + $('eClientes').value;
+    copiarTexto(t, null); $('copiarTodo').textContent = 'Copiado';
+    setTimeout(function () { $('copiarTodo').textContent = 'Copiar todo en un mensaje'; }, 1500);
+  });
+  $('cerrarEntrega').addEventListener('click', function () {
+    $('eClave').value = ''; $('entrega').classList.add('oculto');
+  });
+
+  $('crear').addEventListener('click', function () {
+    var nombre = $('nNombre').value.trim();
+    if (!nombre) { $('errorCrear').textContent = 'Escribe el nombre de la barbería.'; return; }
+    var vence = $('nVence').value;
+    var b = $('crear'); b.disabled = true; $('errorCrear').textContent = 'Creando la hoja de la barbería (puede tardar unos segundos)...';
+    llamar('admin_crear', { nombre: nombre, vence: vence, notas: $('nNotas').value }).then(function (d) {
+      b.disabled = false;
+      if (!d.ok) { $('errorCrear').textContent = d.error || 'No se pudo crear.'; return; }
+      $('errorCrear').textContent = ''; $('nNombre').value = ''; $('nNotas').value = '';
+      mostrarEntrega('Barbería creada: datos para entregar', d.nombre, d.id, d.claveInicial);
+      recargar();
+    }).catch(function () { b.disabled = false; $('errorCrear').textContent = 'No se pudo confirmar. Antes de volver a crear, pulsa «Actualizar lista» por si ya se creó.'; });
+  });
+
+  function pintarLista(lista) {
+    var cont = $('lista'); cont.innerHTML = '';
+    $('notaLista').textContent = lista.length ? lista.length + ' barbería(s).' : 'Todavía no hay barberías. Crea la primera arriba.';
+    lista.forEach(function (b) {
+      var caja = document.createElement('div'); caja.className = 'barberia';
+      var h = document.createElement('h3'); h.textContent = b.nombre + ' · ' + b.id; caja.appendChild(h);
+      var p = document.createElement('p'); p.style.margin = '2px 0';
+      var s = document.createElement('b'); s.className = 'estado-' + b.estado; s.textContent = b.estado.toUpperCase();
+      p.appendChild(s); p.appendChild(document.createTextNode(' · alta ' + b.alta + ' · vence ' + (b.vence || 'sin vencimiento'))); caja.appendChild(p);
+      if (b.notas) { var n = document.createElement('p'); n.className = 'nota'; n.style.margin = '2px 0'; n.textContent = b.notas; caja.appendChild(n); }
+      var v = document.createElement('div'); v.className = 'dato';
+      var inp = document.createElement('input'); inp.type = 'date'; inp.value = b.vence || ''; inp.setAttribute('aria-label', 'Nuevo vencimiento de ' + b.nombre);
+      var bv = document.createElement('button'); bv.type = 'button'; bv.textContent = 'Guardar vencimiento';
+      v.appendChild(inp); v.appendChild(bv); caja.appendChild(v);
+      var bt = document.createElement('div'); bt.className = 'botones';
+      var be = document.createElement('button'); be.type = 'button'; be.textContent = b.activa ? 'Suspender' : 'Activar'; if (b.activa) be.className = 'peligro';
+      var br = document.createElement('button'); br.type = 'button'; br.textContent = 'Restablecer clave';
+      var bl = document.createElement('button'); bl.type = 'button'; bl.textContent = 'Ver enlaces';
+      var bh = document.createElement('a'); bh.href = b.hojaUrl; bh.target = '_blank'; bh.rel = 'noopener'; bh.textContent = 'Abrir su hoja';
+      var bhb = document.createElement('button'); bhb.type = 'button'; bhb.appendChild(bh);
+      bt.appendChild(be); bt.appendChild(br); bt.appendChild(bl); bt.appendChild(bhb); caja.appendChild(bt);
+
+      bv.addEventListener('click', function () {
+        llamar('admin_vence', { id: b.id, vence: inp.value }).then(function (d) { if (!d.ok) problema(d.error); else problema(''); return recargar(); }).catch(function () { problema('No se pudo conectar.'); });
+      });
+      be.addEventListener('click', function () {
+        var suspender = b.activa;
+        if (suspender && !confirm('¿Suspender «' + b.nombre + '»? El barbero y sus clientes verán «servicio no disponible».')) return;
+        llamar('admin_estado', { id: b.id, activa: !b.activa }).then(function (d) { if (!d.ok) problema(d.error); else problema(''); return recargar(); }).catch(function () { problema('No se pudo conectar.'); });
+      });
+      br.addEventListener('click', function () {
+        if (!confirm('¿Restablecer la clave de «' + b.nombre + '»? La clave actual dejará de servir.')) return;
+        llamar('admin_reset', { id: b.id }).then(function (d) {
+          if (!d.ok) { problema(d.error); return; }
+          problema(''); mostrarEntrega('Clave restablecida: datos para entregar', b.nombre, b.id, d.claveNueva);
+        }).catch(function () { problema('No se pudo confirmar. Pulsa «Actualizar lista» e intenta de nuevo.'); });
+      });
+      bl.addEventListener('click', function () { mostrarEntrega('Enlaces de ' + b.nombre, b.nombre, b.id, '(la clave no se puede ver; usa «Restablecer clave» si hace falta)'); });
+      cont.appendChild(caja);
+    });
+  }
+
+  if (!servidorListo(URL_SERVIDOR)) problema(textoSinServidor());
+})();
+</script>
+</body>
+</html>

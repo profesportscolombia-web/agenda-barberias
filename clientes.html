@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Reserva tu cita</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <img id="logo" alt="Logo" class="oculto">
+  <div><h1 id="nombreBarberia">Reserva tu cita</h1><p>Reserva tu cita</p></div>
+</header>
+<main class="angosto">
+  <div id="cargando" class="nota">Cargando...</div>
+  <div id="problema" class="aviso oculto"></div>
+
+  <div id="formulario" class="oculto">
+    <h2>1. ¿Qué servicio quieres?</h2>
+    <div class="opciones" id="servicios"></div>
+
+    <h2>2. ¿Cuánto tiempo?</h2>
+    <div class="opciones" id="duraciones"></div>
+
+    <h2>3. ¿Qué día?</h2>
+    <input type="date" id="fecha" aria-label="Día de la cita">
+
+    <h2>4. Elige una hora</h2>
+    <div id="estadoHoras" class="nota"></div>
+    <div class="horas" id="horas"></div>
+    <button class="ancho oculto" id="plan-b">Ver todas las horas y pedir por WhatsApp</button>
+
+    <h2>5. Tus datos</h2>
+    <label for="nombre">Tu nombre</label>
+    <input id="nombre" maxlength="60" autocomplete="name">
+    <label for="celular">Tu celular</label>
+    <input id="celular" type="tel" inputmode="tel" maxlength="20" autocomplete="tel">
+    <label for="aviso">Avisarme antes de la cita</label>
+    <select id="aviso">
+      <option value="30">30 minutos antes</option>
+      <option value="15" selected>15 minutos antes</option>
+      <option value="10">10 minutos antes</option>
+      <option value="5">5 minutos antes</option>
+    </select>
+
+    <!-- AVISO DE PRIVACIDAD CORTO (Ley 1581 de 2012). TEXTO DE EJEMPLO: REVISAR CON UN ASESOR ANTES DE USARLO CON CLIENTES REALES. -->
+    <label class="casilla" style="margin-top:14px"><input type="checkbox" id="acepto"> <span id="textoAcepto">Autorizo el uso de mi nombre y celular solo para gestionar mi cita. Puedo pedir que los borren escribiendo a la barbería.</span></label>
+    <p class="privacidad" id="textoPrivacidad"></p>
+
+    <div class="error" id="error" role="alert"></div>
+    <button class="principal ancho" id="reservar">Reservar mi cita</button>
+    <p class="nota" id="notaModo"></p>
+  </div>
+
+  <div id="listo" class="oculto">
+    <div class="tarjeta">
+      <h2 id="listoTitulo">¡Cita reservada!</h2>
+      <p id="listoTexto"></p>
+      <button class="principal ancho" id="btnCalendario">Agregar a mi calendario</button>
+      <button class="wa" id="btnWhatsapp">Avisar por WhatsApp</button>
+      <button class="ancho" id="btnOtra">Hacer otra reserva</button>
+      <p class="nota" id="listoNota"></p>
+    </div>
+  </div>
+</main>
+
+<script src="config.js"></script>
+<script src="comun.js"></script>
+<script src="api.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var idB = idDeBarberia(location.search);
+  var cfg = configPorDefecto();
+  var estado = { servicio: 'Corte', duracion: 60, hora: null, modo: 'linea', token: 0 };
+  var hayWhatsapp = false;
+
+  function problema(t) {
+    $('cargando').classList.add('oculto'); $('formulario').classList.add('oculto');
+    $('problema').textContent = t; $('problema').classList.remove('oculto');
+  }
+
+  function ahora() { var n = new Date(); return { fecha: hoyISO(n), min: n.getHours() * 60 + n.getMinutes() }; }
+  function mostrarError(t) { $('error').textContent = t || ''; }
+
+  function aplicarConfig(c) {
+    cfg = limpiarConfig(c);
+    var tema = derivarTema(cfg);
+    Object.keys(tema).forEach(function (k) { document.documentElement.style.setProperty(k, tema[k]); });
+    $('nombreBarberia').textContent = cfg.nombre;
+    document.title = 'Reserva tu cita - ' + cfg.nombre;
+    if (cfg.logo) { $('logo').src = cfg.logo; $('logo').classList.remove('oculto'); }
+    hayWhatsapp = !!cfg.whatsapp;
+    $('textoPrivacidad').textContent = 'Tus datos los ve ' + cfg.nombre + ' y el proveedor del servicio de agenda que ella usa. No se venden ni se publican.';
+  }
+
+  function pintarOpciones(cont, lista, texto, actual, alElegir) {
+    cont.innerHTML = '';
+    lista.forEach(function (v) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = texto(v);
+      if (v === actual) b.className = 'sel';
+      b.addEventListener('click', function () { alElegir(v); });
+      cont.appendChild(b);
+    });
+  }
+  function pintarOpcionesTodas() {
+    pintarOpciones($('servicios'), SERVICIOS, function (v) { return v; }, estado.servicio, function (v) { estado.servicio = v; pintarOpcionesTodas(); });
+    pintarOpciones($('duraciones'), DURACIONES, textoDuracion, estado.duracion, function (v) { estado.duracion = v; estado.hora = null; pintarOpcionesTodas(); cargarHoras(); });
+  }
+
+  function pintarHoras(minutos) {
+    var cont = $('horas'); cont.innerHTML = '';
+    minutos.forEach(function (m) {
+      var b = document.createElement('button'); b.type = 'button';
+      b.textContent = hora12(m) + ' a ' + hora12(m + estado.duracion);
+      if (estado.hora === m) b.className = 'sel';
+      b.addEventListener('click', function () { estado.hora = m; mostrarError(''); pintarHoras(minutos); });
+      cont.appendChild(b);
+    });
+  }
+
+  function cargarHoras() {
+    var fecha = $('fecha').value;
+    estado.hora = null; $('horas').innerHTML = ''; mostrarError('');
+    $('plan-b').classList.add('oculto');
+    if (!fechaValida(fecha) || fecha < hoyISO() || fecha > sumaDiasISO(hoyISO(), MAX_DIAS_CLIENTE)) {
+      $('estadoHoras').textContent = 'Elige un día desde hoy hasta dentro de ' + MAX_DIAS_CLIENTE + ' días.'; return;
+    }
+    if (estado.modo === 'whatsapp') {
+      $('estadoHoras').textContent = 'Estas son todas las horas posibles. La barbería te confirmará por WhatsApp si está libre.';
+      pintarHoras(horasLibres([], fecha, estado.duracion, null, ahora())); return;
+    }
+    var mio = ++estado.token;
+    $('estadoHoras').textContent = 'Buscando horas libres...';
+    consultarServidor({ accion: 'libres', b: idB, fecha: fecha })
+      .then(function (d) {
+        if (mio !== estado.token) return;
+        if (!d.ok) {
+          if (d.codigo === 'no_disponible' || d.codigo === 'no_existe') { problema(d.error); return; }
+          throw new Error('error');
+        }
+        var citas = d.ocupadas.map(function (o, i) { return { id: 'o' + i, fecha: fecha, inicio: o.inicio, duracion: o.duracion }; });
+        var libres = horasLibres(citas, fecha, estado.duracion, null, ahora());
+        $('estadoHoras').textContent = libres.length ? 'Toca la hora que prefieras.' : 'Ese día ya no hay horas libres con esta duración. Prueba otro día o menos tiempo.';
+        pintarHoras(libres);
+      })
+      .catch(function () {
+        if (mio !== estado.token) return;
+        $('estadoHoras').textContent = 'No pudimos consultar las horas. Revisa tu internet e intenta de nuevo.';
+        if (hayWhatsapp) $('plan-b').classList.remove('oculto');
+      });
+  }
+
+  $('plan-b').addEventListener('click', function () { estado.modo = 'whatsapp'; textoModo(); cargarHoras(); });
+  $('fecha').addEventListener('change', cargarHoras);
+
+  function textoModo() {
+    $('reservar').textContent = estado.modo === 'linea' ? 'Reservar mi cita' : 'Enviar solicitud por WhatsApp';
+    $('notaModo').textContent = estado.modo === 'linea'
+      ? 'Tu nombre y celular solo los ve la barbería.'
+      : 'Tu solicitud se envía por WhatsApp y queda confirmada cuando la barbería te responda.';
+  }
+
+  function citaDelFormulario() {
+    return { id: 'x', nombre: $('nombre').value.trim(), telefono: $('celular').value.trim(), fecha: $('fecha').value,
+      inicio: estado.hora == null ? '' : aHHMM(estado.hora), duracion: estado.duracion, servicio: estado.servicio };
+  }
+  function mensajeCita(c, pedido) {
+    var base = pedido
+      ? 'Hola, soy ' + c.nombre + '. Quisiera reservar ' + c.servicio + ' el ' + fechaTexto(c.fecha) + ' a las ' + hora12(aMin(c.inicio)) + ' (' + textoDuracion(c.duracion) + '). ¿Me confirman?'
+      : 'Hola, soy ' + c.nombre + '. Reservé ' + c.servicio + ' el ' + fechaTexto(c.fecha) + ' a las ' + hora12(aMin(c.inicio)) + ' (' + textoDuracion(c.duracion) + ').';
+    return base + (c.telefono ? ' Mi celular: ' + c.telefono + '.' : '');
+  }
+
+  function mostrarListo(c, aviso, confirmada) {
+    $('formulario').classList.add('oculto'); $('listo').classList.remove('oculto');
+    var ini = aMin(c.inicio);
+    $('listoTitulo').textContent = confirmada ? '¡Cita reservada!' : 'Solicitud lista para enviar';
+    $('listoTexto').textContent = c.servicio + ' · ' + fechaTexto(c.fecha) + ' · ' + hora12(ini) + ' a ' + hora12(ini + c.duracion);
+    $('btnCalendario').classList.toggle('oculto', !confirmada);
+    $('btnCalendario').onclick = function () {
+      descargarArchivo('cita-barberia.ics', 'text/calendar;charset=utf-8',
+        icsCita({ id: c.id || 'x', fecha: c.fecha, inicio: c.inicio, duracion: c.duracion, servicio: c.servicio }, aviso,
+          { resumen: c.servicio + ' en ' + cfg.nombre, descripcion: 'Cita en ' + cfg.nombre + '. Duración: ' + textoDuracion(c.duracion) + '.' }));
+    };
+    $('btnWhatsapp').classList.toggle('oculto', !hayWhatsapp);
+    $('btnWhatsapp').textContent = confirmada ? 'Avisar por WhatsApp' : 'Enviar solicitud por WhatsApp';
+    $('btnWhatsapp').onclick = function () { window.open(enlaceWhatsapp(cfg.whatsapp, mensajeCita(c, !confirmada)), '_blank', 'noopener'); };
+    $('listoNota').textContent = confirmada
+      ? 'Para que el celular te avise ' + aviso + ' minutos antes aunque no tengas esta página abierta, toca «Agregar a mi calendario». Si necesitas cambiar o cancelar, escríbele a la barbería.'
+      : 'Todavía NO está confirmada: la barbería debe responderte por WhatsApp.';
+  }
+
+  $('btnOtra').addEventListener('click', function () {
+    $('listo').classList.add('oculto'); $('formulario').classList.remove('oculto'); cargarHoras();
+  });
+
+  $('reservar').addEventListener('click', function () {
+    mostrarError('');
+    var c = citaDelFormulario();
+    if (estado.hora == null) { mostrarError('Elige una hora.'); return; }
+    var err = validarCita(c, [], hoyISO(), { exigirTelefono: estado.modo === 'linea', maxDias: MAX_DIAS_CLIENTE, ahora: ahora() });
+    if (err) { mostrarError(err); return; }
+    if (!$('acepto').checked) { mostrarError('Para reservar, marca la autorización del uso de tus datos.'); return; }
+    var aviso = parseInt($('aviso').value, 10);
+    try { localStorage.setItem('filo.cliente', JSON.stringify({ nombre: c.nombre, celular: c.telefono })); } catch (e) { /* sin memoria: no pasa nada */ }
+    if (estado.modo === 'whatsapp') {
+      if (!hayWhatsapp) { mostrarError('La barbería aún no tiene WhatsApp configurado.'); return; }
+      mostrarListo(c, aviso, false);
+      window.open(enlaceWhatsapp(cfg.whatsapp, mensajeCita(c, true)), '_blank', 'noopener');
+      return;
+    }
+    var b = $('reservar'); b.disabled = true; b.textContent = 'Reservando...';
+    llamarServidor({ accion: 'reservar', b: idB, nombre: c.nombre, telefono: c.telefono, fecha: c.fecha, inicio: c.inicio,
+        duracion: c.duracion, servicio: c.servicio, recordar: aviso })
+      .then(function (d) {
+        b.disabled = false; textoModo();
+        if (!d.ok) {
+          if (d.codigo === 'no_disponible' || d.codigo === 'no_existe') { problema(d.error); return; }
+          mostrarError(d.error || 'No se pudo reservar.'); cargarHoras(); return;
+        }
+        c.id = d.id;
+        mostrarListo(c, aviso, true);
+      })
+      .catch(function () {
+        b.disabled = false; textoModo();
+        mostrarError('No se pudo conectar. Revisa tu internet y vuelve a intentar (tu reserva no se hizo).');
+      });
+  });
+
+  function arrancar() {
+    $('cargando').classList.add('oculto'); $('formulario').classList.remove('oculto');
+    $('fecha').min = hoyISO(); $('fecha').max = sumaDiasISO(hoyISO(), MAX_DIAS_CLIENTE); $('fecha').value = hoyISO();
+    try { var g = JSON.parse(localStorage.getItem('filo.cliente') || 'null'); if (g) { $('nombre').value = g.nombre || ''; $('celular').value = g.celular || ''; } } catch (e) { /* nada */ }
+    pintarOpcionesTodas(); textoModo(); cargarHoras();
+  }
+
+  if (!idB) { problema('El enlace está incompleto. Pídele a la barbería su enlace de reservas.'); return; }
+  if (!servidorListo(URL_SERVIDOR)) { problema(textoSinServidor()); return; }
+  consultarServidor({ accion: 'config_publica', b: idB })
+    .then(function (d) {
+      if (!d.ok) { problema(d.error || 'No se pudo cargar la barbería.'); return; }
+      aplicarConfig(d.config); arrancar();
+    })
+    .catch(function () { problema('No se pudo conectar. Revisa tu internet e intenta de nuevo.'); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+/* Estilo común de todas las páginas. Los colores de la barbería se aplican con variables (comun.js: derivarTema). */
+:root{--fondo:#1b1f1d;--panel:#262c29;--cabecera:#121513;--borde:#3a423e;--texto:#f2f2ee;--suave:#aab3ae;--principal:#9be15d;--acento:#ffd24d;--sobrePrincipal:#111;--coral:#ff7a66}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Segoe UI,Arial,sans-serif;background:var(--fondo);color:var(--texto);font-size:16px}
+header{padding:10px 14px;background:var(--cabecera);border-bottom:2px solid var(--principal);display:flex;align-items:center;gap:10px}
+header img{width:44px;height:44px;object-fit:contain;border-radius:8px}
+header h1{margin:0;font-size:20px;flex:1}
+header p{margin:0;font-size:13px;color:var(--suave)}
+#estado{font-size:12px;color:var(--suave);text-align:right;max-width:45%}
+main{max-width:760px;margin:0 auto;padding:12px}
+main.angosto{max-width:520px}
+button,input,select,textarea{font:inherit}
+button{background:var(--panel);color:var(--texto);border:1px solid var(--borde);border-radius:8px;padding:10px 12px;cursor:pointer;min-height:44px}
+button.principal{background:var(--principal);color:var(--sobrePrincipal);border-color:var(--principal);font-weight:700}
+button.peligro{border-color:var(--coral);color:var(--coral)}
+button.ancho{width:100%;margin-top:12px}
+button.wa{background:#1f8f4e;border-color:#1f8f4e;color:#fff;width:100%;margin-top:10px;font-weight:700}
+button:disabled{opacity:.4;cursor:not-allowed}
+a{color:var(--principal)}
+h2{font-size:16px;margin:18px 0 6px;color:var(--principal)}
+label{display:block;margin-top:10px;font-size:14px;color:var(--suave)}
+input,select,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid var(--borde);background:var(--panel);color:var(--texto);min-height:44px}
+input[type=color]{padding:2px;height:44px}
+input[type=checkbox]{width:auto;min-height:0}
+label.casilla{display:flex;gap:8px;align-items:flex-start;color:var(--texto)}
+.error{color:var(--coral);min-height:20px;font-size:14px;margin-top:8px}
+.aviso{background:#0004;border:1px solid var(--acento);color:var(--acento);padding:8px 10px;border-radius:8px;margin:8px 0;font-size:14px}
+.nota{color:var(--suave);font-size:13px;margin-top:14px}
+.oculto{display:none!important}
+.botones{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.botones button{flex:1 1 120px}
+.caja{background:var(--panel);border:1px solid var(--borde);border-radius:10px;padding:12px;margin-bottom:12px}
+.caja h2{margin:0 0 4px;font-size:17px}
+.tarjeta{background:var(--panel);border:1px solid var(--principal);border-radius:12px;padding:14px;margin-top:12px}
+.tarjeta h2{margin-top:0}
+.pestanas{display:flex;gap:6px;margin-bottom:10px}
+.pestanas button{flex:1}
+.pestanas button.sel,.opciones button.sel,.horas button.sel{background:var(--principal);color:var(--sobrePrincipal);border-color:var(--principal);font-weight:700}
+/* Agenda del barbero */
+.nav{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.nav .fecha{flex:1 1 100%;text-align:center;font-weight:700;font-size:18px;text-transform:capitalize;order:-1}
+.nav button{flex:1}
+.barra{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+.barra button{flex:1 1 130px}
+#avisos{position:fixed;top:8px;left:8px;right:8px;z-index:50;max-width:520px;margin:0 auto}
+.recordatorio{background:var(--acento);color:#111;border-radius:10px;padding:10px 12px;margin-bottom:6px;font-weight:700;display:flex;gap:8px;align-items:center;box-shadow:0 4px 14px #0008}
+.recordatorio span{flex:1}
+.recordatorio button{min-height:34px;padding:4px 10px;background:#fff8;color:#111;border-color:#0004}
+.agenda{position:relative;margin-top:10px;border:1px solid var(--borde);border-radius:8px;background:var(--panel);overflow:hidden}
+.fila{height:44px;border-top:1px solid var(--borde);display:flex;align-items:flex-start;cursor:pointer}
+.fila:first-child{border-top:0}
+.fila.hora{border-top-color:var(--suave)}
+.fila span{width:78px;padding:3px 6px;font-size:12px;color:var(--suave);flex:none}
+.fila:hover{background:#8881}
+.citas{position:absolute;left:78px;right:4px;top:0}
+.cita{position:absolute;left:0;right:0;border:1px solid;border-left-width:6px;border-radius:6px;padding:3px 8px;overflow:hidden;font-size:14px;cursor:pointer;color:var(--texto)}
+.cita b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cita small{opacity:.85;white-space:nowrap}
+dialog{background:var(--panel);color:var(--texto);border:1px solid var(--borde);border-radius:12px;width:min(94vw,440px);padding:16px}
+dialog::backdrop{background:#000a}
+.detalle p{margin:6px 0}
+.etiqueta{display:inline-block;background:var(--acento);color:#111;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700}
+.colores{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.vista{border-radius:10px;overflow:hidden;border:1px solid var(--borde);margin-top:10px}
+.vista .vh{padding:10px;display:flex;align-items:center;gap:8px;font-weight:700}
+.vista .vh img{width:32px;height:32px;object-fit:contain}
+.vista .vc{padding:10px}
+.vista .vb{display:inline-block;border-radius:8px;padding:8px 12px;font-weight:700;margin-right:6px}
+/* Clientes */
+.opciones{display:flex;gap:8px;flex-wrap:wrap}
+.opciones button{flex:1 1 90px}
+.horas{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;margin-top:6px}
+.horas button{min-height:44px;padding:6px;font-size:14px}
+.privacidad{font-size:13px;color:var(--suave);margin-top:12px}
+/* Administración */
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{border-bottom:1px solid var(--borde);padding:6px 4px;text-align:left;vertical-align:top}
+.estado-activa{color:var(--principal)}.estado-suspendida{color:var(--coral)}.estado-vencida{color:var(--acento)}
+.dato{display:flex;gap:6px;align-items:center;margin-top:8px}
+.dato input{flex:1;font-family:ui-monospace,Consolas,monospace}
+.dato button{flex:none}
+.barberia{background:var(--panel);border:1px solid var(--borde);border-radius:10px;padding:10px;margin-bottom:10px}
+.barberia h3{margin:0 0 4px;font-size:16px}
+.barberia .botones button{flex:1 1 100px;min-height:38px;padding:6px 8px;font-size:14px}

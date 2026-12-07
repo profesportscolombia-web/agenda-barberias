@@ -1,0 +1,270 @@
+// ===== LÓGICA COMPARTIDA (barbero, clientes y admin). Funciones puras: se prueban con node. =====
+// Este archivo NO lleva datos ni claves. La dirección del servidor está en config.js.
+var INICIO = 8 * 60;     // 8:00 a. m. en minutos desde medianoche
+var FIN = 20 * 60;       // 8:00 p. m.
+var PASO = 30;
+var DURACIONES = [30, 60, 90];
+var SERVICIOS = ['Corte', 'Barba', 'Uñas'];
+var RECORDATORIOS = [30, 15, 10, 5];
+var MAX_DIAS_CLIENTE = 60;
+var MAX_LOGO = 45000;      // caracteres del logo (límite de una celda de Sheets: 50.000)
+var LADO_LOGO = 160;       // píxeles del lado más largo
+var DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+function dos(n) { return (n < 10 ? '0' : '') + n; }
+function aMin(hhmm) { var p = String(hhmm).split(':'); return parseInt(p[0], 10) * 60 + parseInt(p[1], 10); }
+function aHHMM(min) { return dos(Math.floor(min / 60)) + ':' + dos(min % 60); }
+function hora12(min) {
+  var h = Math.floor(min / 60), m = min % 60, suf = h >= 12 ? 'p. m.' : 'a. m.';
+  var h12 = h % 12; if (h12 === 0) h12 = 12;
+  return h12 + ':' + dos(m) + ' ' + suf;
+}
+function textoDuracion(d) { return d === 30 ? '30 minutos' : d === 60 ? '1 hora' : d === 90 ? '1 hora 30 minutos' : d + ' minutos'; }
+function seCruzan(iniA, durA, iniB, durB) { return iniA < iniB + durB && iniB < iniA + durA; }
+function hoyISO(d) {
+  d = d || new Date();
+  return d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate());
+}
+function fechaValida(iso) {
+  if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  var p = iso.split('-').map(Number), d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+  return d.getUTCFullYear() === p[0] && d.getUTCMonth() === p[1] - 1 && d.getUTCDate() === p[2];
+}
+function sumaDiasISO(iso, n) {
+  var p = iso.split('-').map(Number), d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + n));
+  return d.getUTCFullYear() + '-' + dos(d.getUTCMonth() + 1) + '-' + dos(d.getUTCDate());
+}
+function fechaTexto(iso) {
+  var p = iso.split('-').map(Number), d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+  return DIAS_SEMANA[d.getUTCDay()] + ' ' + p[2] + ' de ' + MESES[p[1] - 1] + ' de ' + p[0];
+}
+// Teléfono: solo dígitos (7 a 15). Devuelve '' si no sirve.
+function limpiarTelefono(t) {
+  var d = String(t == null ? '' : t).replace(/[^\d]/g, '');
+  return (d.length >= 7 && d.length <= 15) ? d : '';
+}
+// WhatsApp: si son 10 dígitos (celular colombiano) se le antepone 57.
+function normalizarWhatsapp(n) {
+  var d = String(n == null ? '' : n).replace(/[^\d]/g, '');
+  if (d.length === 10 && d.charAt(0) === '3') d = '57' + d;
+  return (d.length >= 8 && d.length <= 15) ? d : '';
+}
+function enlaceWhatsapp(numero, texto) {
+  var n = normalizarWhatsapp(numero);
+  if (!n) return '';
+  return 'https://wa.me/' + n + '?text=' + encodeURIComponent(texto || '');
+}
+
+// Horas de inicio libres para una fecha y duración.
+function horasLibres(citas, fecha, dur, excluirId, ahora, conservar) {
+  var res = [];
+  for (var ini = INICIO; ini + dur <= FIN; ini += PASO) {
+    if (ahora && fecha === ahora.fecha && ini < ahora.min && !(conservar != null && conservar === ini)) continue;
+    var libre = true;
+    for (var i = 0; i < citas.length; i++) {
+      var c = citas[i];
+      if (c.fecha !== fecha || (excluirId && c.id === excluirId)) continue;
+      if (seCruzan(ini, dur, aMin(c.inicio), c.duracion)) { libre = false; break; }
+    }
+    if (libre) res.push(ini);
+  }
+  return res;
+}
+
+// Valida una cita completa. Devuelve texto de error o '' si está bien.
+function validarCita(c, citas, hoy, op) {
+  op = op || {};
+  var nombre = c.nombre == null ? '' : String(c.nombre);
+  if (!nombre.trim()) return 'Escribe el nombre del cliente.';
+  if (nombre.length > 60) return 'El nombre es muy largo (máximo 60 letras).';
+  if (!fechaValida(c.fecha)) return 'La fecha no es válida.';
+  if (c.fecha < hoy) return 'No se pueden crear citas en fechas pasadas.';
+  if (op.maxDias && c.fecha > sumaDiasISO(hoy, op.maxDias)) return 'Solo se puede reservar hasta ' + op.maxDias + ' días adelante.';
+  if (DURACIONES.indexOf(c.duracion) < 0) return 'La duración no es válida.';
+  if (SERVICIOS.indexOf(c.servicio) < 0) return 'El servicio no es válido.';
+  if (typeof c.inicio !== 'string' || !/^\d{2}:\d{2}$/.test(c.inicio)) return 'La hora no es válida.';
+  var ini = aMin(c.inicio);
+  if (ini % PASO !== 0 || ini < INICIO) return 'La hora de inicio debe ser cada 30 minutos y desde las 8:00 a. m.';
+  if (ini + c.duracion > FIN) return 'La cita debe terminar a más tardar a las 8:00 p. m.';
+  if (op.ahora && c.fecha === op.ahora.fecha && ini < op.ahora.min) return 'Esa hora ya pasó. Elige una hora más tarde.';
+  var tel = c.telefono == null ? '' : String(c.telefono).trim();
+  if (tel === '' && op.exigirTelefono) return 'Escribe tu número de celular.';
+  if (tel !== '' && !limpiarTelefono(tel)) return 'El celular debe tener entre 7 y 15 números.';
+  if (c.recordar != null && c.recordar !== 0 && RECORDATORIOS.indexOf(c.recordar) < 0) return 'El recordatorio no es válido.';
+  for (var i = 0; i < citas.length; i++) {
+    var o = citas[i];
+    if (o.id !== c.id && o.fecha === c.fecha && seCruzan(ini, c.duracion, aMin(o.inicio), o.duracion))
+      return 'Esa hora se cruza con otra cita.';
+  }
+  return '';
+}
+
+function celdaCSV(v) {
+  v = String(v);
+  if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;   // evita fórmulas raras al abrir en Excel
+  return '"' + v.replace(/"/g, '""') + '"';
+}
+function aCSV(citas) {
+  var orden = citas.slice().sort(function (a, b) { return (a.fecha + a.inicio) < (b.fecha + b.inicio) ? -1 : 1; });
+  var filas = ['Fecha,Hora de inicio,Hora de fin,Duración (minutos),Cliente,Celular,Servicio,Origen'];
+  orden.forEach(function (c) {
+    var i = aMin(c.inicio);
+    filas.push([c.fecha, hora12(i), hora12(i + c.duracion), c.duracion, c.nombre, c.telefono || '', c.servicio,
+      c.origen === 'cliente' ? 'Reservada por el cliente' : 'Barbero'].map(celdaCSV).join(','));
+  });
+  return filas.join('\r\n');
+}
+
+// Limpia una lista de citas (copia JSON o respuesta del servidor). Devuelve {ok, citas, error}
+function limpiarCitas(lista) {
+  var limpias = [];
+  for (var i = 0; i < lista.length; i++) {
+    var c = lista[i];
+    if (!c || typeof c.nombre !== 'string' || typeof c.fecha !== 'string' || typeof c.inicio !== 'string')
+      return { ok: false, error: 'La cita número ' + (i + 1) + ' está dañada.' };
+    var rec = Number(c.recordar) || 0;
+    var n = {
+      id: String(c.id || ('r' + i + Date.now())), nombre: c.nombre.trim().slice(0, 60), fecha: c.fecha, inicio: c.inicio,
+      duracion: Number(c.duracion), servicio: c.servicio,
+      telefono: c.telefono ? String(c.telefono).slice(0, 20) : '',
+      origen: c.origen === 'cliente' ? 'cliente' : 'barbero',
+      recordar: RECORDATORIOS.indexOf(rec) >= 0 ? rec : 0,
+      recordarCliente: RECORDATORIOS.indexOf(Number(c.recordarCliente)) >= 0 ? Number(c.recordarCliente) : 0
+    };
+    var err = validarCita(n, limpias, '0000-00-00');
+    if (err) return { ok: false, error: 'La cita número ' + (i + 1) + ': ' + err };
+    limpias.push(n);
+  }
+  return { ok: true, citas: limpias };
+}
+// Revisa una copia JSON; devuelve {ok, citas, error}
+function leerCopia(texto) {
+  var d;
+  try { d = JSON.parse(texto); } catch (e) { return { ok: false, error: 'El archivo no es una copia válida.' }; }
+  if (!d || d.app !== 'agenda-barberia' || !Array.isArray(d.citas)) return { ok: false, error: 'Este archivo no es una copia de esta agenda.' };
+  return limpiarCitas(d.citas);
+}
+
+/* ---------- Recordatorios ---------- */
+function citasPorAvisar(citas, ahora, defecto, avisadas) {
+  var res = [];
+  for (var i = 0; i < citas.length; i++) {
+    var c = citas[i];
+    if (c.fecha !== ahora.fecha) continue;
+    var N = c.recordar || defecto;
+    if (!N) continue;
+    var falta = aMin(c.inicio) - ahora.min;
+    var clave = c.id + '|' + c.fecha + '|' + c.inicio + '|' + N;
+    if (falta <= N && falta > 0 && !(avisadas && avisadas[clave])) res.push({ cita: c, minutos: N, clave: clave });
+  }
+  return res;
+}
+
+/* ---------- Calendario (.ics) ---------- */
+// Hora de Colombia (UTC-5 fijo, sin horario de verano) a UTC.
+function bogotaAUTC(fecha, minutos) {
+  var p = fecha.split('-').map(Number);
+  return new Date(Date.UTC(p[0], p[1] - 1, p[2], 0, minutos + 5 * 60, 0));
+}
+function fmtUTC(d) {
+  return d.getUTCFullYear() + dos(d.getUTCMonth() + 1) + dos(d.getUTCDate()) + 'T' + dos(d.getUTCHours()) + dos(d.getUTCMinutes()) + dos(d.getUTCSeconds()) + 'Z';
+}
+function escICS(t) { return String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
+function bytesCar(code) { return code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4; }
+// Líneas de máximo 75 bytes; la continuación empieza con un espacio (norma RFC 5545).
+function plegarICS(linea) {
+  var partes = [], actual = '', bytes = 0, limite = 75;
+  for (var ch of linea) {
+    var b = bytesCar(ch.codePointAt(0));
+    if (bytes + b > limite) { partes.push(actual); actual = ' '; bytes = 1; limite = 75; }
+    actual += ch; bytes += b;
+  }
+  partes.push(actual);
+  return partes.join('\r\n');
+}
+// c: {id, fecha, inicio, duracion, servicio}; minutosAntes: 30/15/10/5 (0 = sin alarma)
+function icsCita(c, minutosAntes, op) {
+  op = op || {};
+  var ini = aMin(c.inicio);
+  var inicio = bogotaAUTC(c.fecha, ini), fin = bogotaAUTC(c.fecha, ini + c.duracion);
+  var resumen = op.resumen || c.servicio;
+  var desc = op.descripcion || '';
+  var L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Agenda Barberia//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    'UID:' + String(c.id).replace(/[^A-Za-z0-9_-]/g, '') + '-' + c.fecha.replace(/-/g, '') + c.inicio.replace(':', '') + '@agenda-barberia',
+    'DTSTAMP:' + fmtUTC(op.ahora || new Date()),
+    'DTSTART:' + fmtUTC(inicio),
+    'DTEND:' + fmtUTC(fin),
+    'SUMMARY:' + escICS(resumen),
+    'DESCRIPTION:' + escICS(desc)];
+  if (RECORDATORIOS.indexOf(minutosAntes) >= 0) {
+    L.push('BEGIN:VALARM', 'TRIGGER:-PT' + minutosAntes + 'M', 'ACTION:DISPLAY', 'DESCRIPTION:' + escICS('En ' + minutosAntes + ' minutos: ' + resumen), 'END:VALARM');
+  }
+  L.push('END:VEVENT', 'END:VCALENDAR');
+  return L.map(plegarICS).join('\r\n') + '\r\n';
+}
+
+/* ---------- Personalización (colores, logo, nombre) ---------- */
+var COLORES_DEFECTO = { principal: '#9be15d', acento: '#ffd24d', fondo: '#1b1f1d' };
+function hexValido(h) { return typeof h === 'string' && /^#[0-9a-fA-F]{6}$/.test(h); }
+function hexARGB(h) { return [parseInt(h.substr(1, 2), 16), parseInt(h.substr(3, 2), 16), parseInt(h.substr(5, 2), 16)]; }
+function rgbAHex(r) { return '#' + r.map(function (x) { x = Math.max(0, Math.min(255, Math.round(x))); return (x < 16 ? '0' : '') + x.toString(16); }).join(''); }
+function luminancia(h) {
+  var c = hexARGB(h).map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function mezclar(a, b, t) {
+  var x = hexARGB(a), y = hexARGB(b);
+  return rgbAHex([x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t]);
+}
+function hexConAlfa(h, a) { var x = hexARGB(h); return 'rgba(' + x[0] + ',' + x[1] + ',' + x[2] + ',' + a + ')'; }
+function derivarTema(cfg) {
+  var f = cfg.fondo, oscuro = luminancia(f) < 0.4;
+  var texto = oscuro ? '#f2f2ee' : '#1a1a1a';
+  return {
+    '--fondo': f,
+    '--panel': mezclar(f, oscuro ? '#ffffff' : '#000000', 0.07),
+    '--cabecera': mezclar(f, oscuro ? '#000000' : '#ffffff', 0.35),
+    '--borde': mezclar(f, texto, 0.22),
+    '--texto': texto,
+    '--suave': mezclar(f, texto, 0.65),
+    '--principal': cfg.principal,
+    '--acento': cfg.acento,
+    '--sobrePrincipal': luminancia(cfg.principal) > 0.4 ? '#111111' : '#ffffff',
+    '--coral': '#ff7a66'
+  };
+}
+function configPorDefecto() {
+  return { nombre: 'Mi Barbería', logo: '', principal: COLORES_DEFECTO.principal, acento: COLORES_DEFECTO.acento, fondo: COLORES_DEFECTO.fondo,
+    whatsapp: '', recordarDefecto: 15 };
+}
+// Un logo sirve si es un data URL PNG/JPEG de máximo MAX_LOGO caracteres.
+function logoValido(s) {
+  return typeof s === 'string' && s.length <= MAX_LOGO && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(s);
+}
+// Deja solo valores válidos; lo que venga mal se reemplaza por el valor por defecto.
+function limpiarConfig(o) {
+  var d = configPorDefecto();
+  if (!o || typeof o !== 'object') return d;
+  if (typeof o.nombre === 'string' && o.nombre.trim()) d.nombre = o.nombre.trim().slice(0, 40);
+  if (logoValido(o.logo)) d.logo = o.logo;
+  ['principal', 'acento', 'fondo'].forEach(function (k) { if (hexValido(o[k])) d[k] = o[k].toLowerCase(); });
+  if (typeof o.whatsapp === 'string' || typeof o.whatsapp === 'number') d.whatsapp = normalizarWhatsapp(o.whatsapp);
+  if (RECORDATORIOS.indexOf(Number(o.recordarDefecto)) >= 0) d.recordarDefecto = Number(o.recordarDefecto);
+  return d;
+}
+
+/* ---------- Conexión con el servidor del proveedor ---------- */
+// La dirección vive solo en config.js (variable URL_SERVIDOR).
+var URL_SCRIPT = /^https:\/\/script\.google\.com\/(a\/macros\/[A-Za-z0-9.\-]+\/|macros\/)s\/[A-Za-z0-9_-]+\/exec$/;
+function servidorListo(url) { return typeof url === 'string' && URL_SCRIPT.test(url.trim()); }
+// El id de la barbería viaja en el enlace: ?b=abc123
+function idDeBarberia(textoBusqueda) {
+  var m = /[?&]b=([A-Za-z0-9]{6})(?:&|$)/.exec(String(textoBusqueda || ''));
+  return m ? m[1].toLowerCase() : '';
+}
+// Enlaces para entregar (base = dirección de la carpeta donde están las páginas, termina en "/").
+function enlacesBarberia(base, id) {
+  return { barbero: base + 'barbero.html?b=' + id, clientes: base + 'clientes.html?b=' + id };
+}
