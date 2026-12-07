@@ -113,8 +113,17 @@ function conCandado_(fn) {
 
 /* ===================== Barberías (administración) ===================== */
 
-function hojaBarberias_() {
+// Hoja «Administración»: la del proyecto si está ligado a ella; si no, la guardada por prepararAdmin.
+function libroAdmin_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (ss) return ss;
+  var id = PropertiesService.getScriptProperties().getProperty('ID_HOJA_ADMIN');
+  if (!id) throw new Error('Falta ejecutar prepararAdmin con el id de la hoja «Administración».');
+  return SpreadsheetApp.openById(id);
+}
+
+function hojaBarberias_() {
+  var ss = libroAdmin_();
   var h = ss.getSheetByName('Barberias');
   if (!h) {
     h = ss.insertSheet('Barberias');
@@ -124,7 +133,14 @@ function hojaBarberias_() {
 }
 
 // Ejecútala una vez desde el editor (botón Ejecutar) para crear la pestaña y dar permisos.
+// Si el proyecto no quedó ligado a la hoja, cambia PEGAR_ID_HOJA_ADMIN por el id de la hoja
+// (la parte larga de su dirección, entre /d/ y /edit). El id no es secreto.
 function prepararAdmin() {
+  var ID_HOJA_ADMIN = 'PEGAR_ID_HOJA_ADMIN';
+  if (!SpreadsheetApp.getActiveSpreadsheet() && ID_HOJA_ADMIN !== 'PEGAR_ID_HOJA_ADMIN') {
+    SpreadsheetApp.openById(ID_HOJA_ADMIN); // comprueba que existe
+    PropertiesService.getScriptProperties().setProperty('ID_HOJA_ADMIN', ID_HOJA_ADMIN);
+  }
   hojaBarberias_();
 }
 
