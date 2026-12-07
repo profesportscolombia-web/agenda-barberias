@@ -6,7 +6,7 @@
 // Ejemplo (inventado): https://script.google.com/macros/s/AKfycbxEJEMPLO_INVENTADO/exec
 //
 // Esta dirección NO es una clave: sin la clave de cada barbería nadie ve datos de clientes.
-var URL_SERVIDOR = 'PEGAR_AQUI_URL';
+var URL_SERVIDOR = 'https://script.google.com/macros/s/AKfycbyrUV1Q9xf_lFDjx9j6qfea2GraQppT8BJFJ0WLdmiBh3kzv5nT0_FPrRPFnJHZTk1_/exec';
 
 // Nombre provisional del servicio (cámbialo aquí cuando decidas el definitivo).
 var NOMBRE_SERVICIO = 'Filo';
