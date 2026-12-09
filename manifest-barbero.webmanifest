@@ -1,0 +1,19 @@
+{
+  "id": "./barbero.html",
+  "name": "Filo Agenda",
+  "short_name": "Agenda",
+  "description": "La agenda de tu barbería: citas, bloqueos y recordatorios.",
+  "lang": "es-CO",
+  "start_url": "./barbero.html",
+  "scope": "./barbero.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f2a1f",
+  "theme_color": "#0f2a1f",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "iconos/agenda-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/agenda-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/agenda-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

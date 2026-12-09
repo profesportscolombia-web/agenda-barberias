@@ -346,6 +346,19 @@ function idDeBarberia(textoBusqueda) {
   var m = /[?&]b=([A-Za-z0-9]{6})(?:&|$)/.exec(String(textoBusqueda || ''));
   return m ? m[1].toLowerCase() : '';
 }
+// ¿Qué barbería abrir? Primero la del enlace (?b=); si no hay, la última que se abrió en este aparato.
+// Así la app instalada (que abre sin ?b=) sigue funcionando. app = 'barbero' o 'clientes' (cada una guarda la suya).
+// Devuelve '' si no hay ninguna (entonces la página pide el código). "almacen" es opcional (para pruebas).
+function codigoRecordado(textoBusqueda, app, almacen) {
+  var id = idDeBarberia(textoBusqueda), clave = 'filo.ultimo.' + app;
+  try {
+    if (almacen === undefined) almacen = (typeof localStorage !== 'undefined') ? localStorage : null;
+    if (!almacen) return id;
+    if (id) { almacen.setItem(clave, id); return id; }
+    var g = String(almacen.getItem(clave) || '').toLowerCase();
+    return /^[a-z0-9]{6}$/.test(g) ? g : '';
+  } catch (e) { return id; }
+}
 // Enlaces para entregar (base = dirección de la carpeta donde están las páginas, termina en "/").
 function enlacesBarberia(base, id) {
   return { barbero: base + 'barbero.html?b=' + id, clientes: base + 'clientes.html?b=' + id };

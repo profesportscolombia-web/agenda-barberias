@@ -89,3 +89,7 @@ th,td{border-bottom:1px solid var(--borde);padding:6px 4px;text-align:left;verti
 .barberia{background:var(--panel);border:1px solid var(--borde);border-radius:10px;padding:10px;margin-bottom:10px}
 .barberia h3{margin:0 0 4px;font-size:16px}
 .barberia .botones button{flex:1 1 100px;min-height:38px;padding:6px 8px;font-size:14px}
+#barraInstalar{background:var(--panel);border-bottom:1px solid var(--borde);padding:8px 14px}
+#barraInstalar .fila-instalar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#barraInstalar .fila-instalar button{flex:0 0 auto}
+#avisoSinConexion{margin:0;border-radius:0;text-align:center}

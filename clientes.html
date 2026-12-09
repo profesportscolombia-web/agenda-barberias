@@ -6,6 +6,14 @@
 <meta name="robots" content="noindex">
 <title>Reserva tu cita</title>
 <link rel="stylesheet" href="estilo.css">
+<link rel="manifest" href="manifest-clientes.webmanifest">
+<meta name="theme-color" content="#1c2436">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Reservas">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="iconos/reservas-apple-touch.png">
+<link rel="icon" type="image/png" href="iconos/reservas-192.png">
 </head>
 <body>
 <header>
@@ -68,10 +76,11 @@
 <script src="config.js"></script>
 <script src="comun.js"></script>
 <script src="api.js"></script>
+<script src="pwa.js"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var idB = idDeBarberia(location.search);
+  var idB = codigoRecordado(location.search, 'clientes');
   var cfg = configPorDefecto();
   var estado = { servicio: 'Corte', duracion: 60, hora: null, modo: 'linea', token: 0 };
   var hayWhatsapp = false;
@@ -240,7 +249,7 @@
     pintarOpcionesTodas(); textoModo(); cargarHoras();
   }
 
-  if (!idB) { problema('El enlace está incompleto. Pídele a la barbería su enlace de reservas.'); return; }
+  if (!idB) { pedirCodigoBarberia(); return; }
   if (!servidorListo(URL_SERVIDOR)) { problema(textoSinServidor()); return; }
   consultarServidor({ accion: 'config_publica', b: idB })
     .then(function (d) {

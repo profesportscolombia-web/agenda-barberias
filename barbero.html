@@ -6,6 +6,14 @@
 <meta name="robots" content="noindex">
 <title>Agenda de la barbería</title>
 <link rel="stylesheet" href="estilo.css">
+<link rel="manifest" href="manifest-barbero.webmanifest">
+<meta name="theme-color" content="#0f2a1f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Agenda">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="iconos/agenda-apple-touch.png">
+<link rel="icon" type="image/png" href="iconos/agenda-192.png">
 </head>
 <body>
 <div id="avisos" role="status" aria-live="polite"></div>
@@ -214,10 +222,11 @@
 <script src="config.js"></script>
 <script src="comun.js"></script>
 <script src="api.js"></script>
+<script src="pwa.js"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var idB = idDeBarberia(location.search);
+  var idB = codigoRecordado(location.search, 'barbero');
   var K_CLAVE = 'filo.clave.' + idB, K_CITAS = 'filo.citas.' + idB;
   var clave = '';
   var citas = [];
@@ -749,7 +758,7 @@
   });
 
   /* ---- Arranque ---- */
-  if (!idB) { problema('El enlace está incompleto. Pídele al proveedor del servicio tu enlace de barbería.'); return; }
+  if (!idB) { pedirCodigoBarberia(); return; }
   if (!servidorListo(URL_SERVIDOR)) { problema(textoSinServidor()); return; }
   var guardada = '';
   try { guardada = localStorage.getItem(K_CLAVE) || ''; } catch (e) { guardada = ''; }
