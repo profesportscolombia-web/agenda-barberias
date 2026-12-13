@@ -3,6 +3,7 @@
 // y (4) avisa cuando no hay internet. No lleva datos ni claves.
 (function () {
   var APP = /clientes\.html/.test(location.pathname) ? 'clientes' : 'barbero';
+  var DEMO = (typeof esDemo === 'function') && esDemo(location.search);     // barbero.html?demo=1: ni «Instalar app» ni código recordado
 
   /* ---- 0. iPhone/iPad: sin manifest, Safari guarda en la pantalla de inicio la dirección EXACTA (con ?b= y &p=).
      Con manifest usaría su start_url fijo y la app de inicio (que no comparte datos con Safari) pediría el código.
@@ -61,7 +62,7 @@
   function sesionOculta() { try { return sessionStorage.getItem('filo.ocultarInstalar') === '1'; } catch (e) { return false; } }
 
   function crearBarra() {
-    if (barra || enApp || sesionOculta()) return barra;
+    if (barra || enApp || DEMO || sesionOculta()) return barra;      // en la demostración no se ofrece instalar
     barra = document.createElement('div'); barra.id = 'barraInstalar';
     var fila = document.createElement('div'); fila.className = 'fila-instalar';
     var b = document.createElement('button'); b.type = 'button'; b.className = 'principal'; b.id = 'btnInstalar'; b.textContent = 'Instalar app';

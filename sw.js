@@ -4,10 +4,10 @@
 //  - NUNCA se guarda nada que venga de otro sitio (en especial script.google.com, donde están las citas y los datos).
 //  - admin.html (administración del proveedor) tampoco se guarda.
 //  - Cada vez que cambies archivos de la app, sube el número de VERSION para que los aparatos se actualicen.
-const VERSION = 'filo-v7';
+const VERSION = 'filo-v8';
 const ARCHIVOS = [
   './', './index.html', './barbero.html', './clientes.html', './registro.html',
-  './estilo.css', './config.js', './comun.js', './api.js', './pwa.js',
+  './estilo.css', './config.js', './comun.js', './api.js', './demo.js', './pwa.js',
   './manifest-barbero.webmanifest', './manifest-clientes.webmanifest',
   './iconos/agenda-192.png', './iconos/agenda-512.png', './iconos/agenda-maskable-512.png', './iconos/agenda-apple-touch.png',
   './iconos/reservas-192.png', './iconos/reservas-512.png', './iconos/reservas-maskable-512.png', './iconos/reservas-apple-touch.png'

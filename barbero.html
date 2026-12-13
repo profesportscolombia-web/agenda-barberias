@@ -35,6 +35,7 @@
       <div class="error" id="errorLogin" role="alert"></div>
       <button class="principal ancho" id="entrar">Entrar</button>
       <p class="nota"><a href="#" id="olvide">Olvidé mi clave</a></p>
+      <p class="nota"><a href="barbero.html?demo=1" id="verDemo">¿Solo quieres mirar? Ver la demostración</a></p>
     </div>
   </section>
 
@@ -329,11 +330,13 @@
 <script src="config.js"></script>
 <script src="comun.js"></script>
 <script src="api.js"></script>
+<script src="demo.js"></script>
 <script src="pwa.js"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var idB = codigoRecordado(location.search, 'barbero');
+  var DEMO = esDemo(location.search);     // barbero.html?demo=1: datos inventados en la memoria de la página (ver demo.js); no usa servidor ni recuerda nada
+  var idB = DEMO ? 'demo00' : codigoRecordado(location.search, 'barbero');
   var K_CLAVE = 'filo.clave.' + idB, K_CITAS = 'filo.citas.' + idB;
   var clave = '';
   var citas = [];
@@ -397,7 +400,20 @@
 
   /* ---- Sesión ---- */
   function olvidarClave() { clave = ''; try { localStorage.removeItem(K_CLAVE); } catch (e) { /* nada */ } }
+  // Con ?b= la pantalla de entrada muestra el nombre de esa barbería (config_publica es pública: no lleva clave ni datos de clientes).
+  var nombrePublicoPedido = false;
+  function ponerNombrePublico() {
+    if (nombrePublicoPedido || DEMO || !idB || !servidorListo(URL_SERVIDOR)) return;
+    nombrePublicoPedido = true;
+    consultarServidor({ accion: 'config_publica', b: idB }).then(function (d) {
+      if (d && d.ok && d.config && typeof d.config.nombre === 'string' && d.config.nombre.trim() && !$('vistaLogin').classList.contains('oculto')) {
+        var nombre = d.config.nombre.trim().slice(0, 40);
+        $('nombreBarberia').textContent = nombre; document.title = 'Agenda - ' + nombre;
+      }
+    }).catch(function () { /* se queda el título genérico */ });
+  }
   function mostrarLogin(msg) {
+    ponerNombrePublico();
     $('app').classList.add('oculto'); $('problema').classList.add('oculto'); $('vistaRecuperar').classList.add('oculto'); $('vistaLogin').classList.remove('oculto');
     $('errorLogin').textContent = msg || ''; $('clave').value = ''; $('estado').textContent = '';
   }
@@ -418,7 +434,10 @@
       $('vistaLogin').classList.add('oculto'); $('problema').classList.add('oculto'); $('app').classList.remove('oculto');
       aplicarTema(); pintarFiltro(); dibujar();
       iniciarTemporizadores();
-      return refrescar(false);
+      return refrescar(false).then(function () {
+        // Demostración: si hoy no hay citas (por ejemplo, domingo), se abre en el primer día que sí tiene.
+        if (DEMO && citas.length && !citas.some(function (c) { return c.fecha === diaActual; })) { diaActual = citas[0].fecha; dibujar(); }
+      });
     }).catch(function () {
       if (silencioso) {
         // Sin internet: se muestra la última copia guardada en este aparato.
@@ -473,7 +492,7 @@
       if (!r.ok) { errorLinea = r.error; avisar('La hoja tiene una fila dañada: ' + r.error); pintarEstado(); return; }
       errorLinea = ''; citas = r.citas; ultimaAct = new Date();
       return cargarBloqueos().then(function () {
-        try { localStorage.setItem(K_CITAS, JSON.stringify({ citas: citas, config: cfg, bloqueos: bloqueos })); } catch (e) { /* nada */ }
+        if (!DEMO) { try { localStorage.setItem(K_CITAS, JSON.stringify({ citas: citas, config: cfg, bloqueos: bloqueos })); } catch (e) { /* nada */ } }
         dibujar(); pintarEstado(); pintarListaBloqueos();
         if (manual) avisar('Agenda actualizada.');
       });
@@ -1293,6 +1312,7 @@
   $('rCopiarCodigo').addEventListener('click', function () { copiarTexto($('rCodigoNuevo').value, $('rCodigoNuevo')); var b = this; b.textContent = 'Copiado'; setTimeout(function () { b.textContent = 'Copiar'; }, 1500); });
 
   /* ---- Arranque ---- */
+  if (DEMO) { iniciarSesion('demo', false, true); return; }
   if (!idB) { pedirCodigoBarberia(); return; }
   if (!servidorListo(URL_SERVIDOR)) { problema(textoSinServidor()); return; }
   var guardada = '';

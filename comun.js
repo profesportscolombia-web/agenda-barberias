@@ -622,11 +622,14 @@ function idDeBarberia(textoBusqueda) {
   var m = /[?&]b=([A-Za-z0-9]{6})(?:&|$)/.exec(String(textoBusqueda || ''));
   return m ? m[1].toLowerCase() : '';
 }
+// Modo demostración: barbero.html?demo=1 (con o sin ?b=). No usa el servidor ni toca el código recordado.
+function esDemo(textoBusqueda) { return /[?&]demo=1(?:&|$)/.test(String(textoBusqueda || '')); }
 // ¿Qué barbería abrir? Primero la del enlace (?b=); si no hay, la última que se abrió en este aparato.
 // Así la app instalada (que abre sin ?b=) sigue funcionando. app = 'barbero' o 'clientes' (cada una guarda la suya).
 // Devuelve '' si no hay ninguna (entonces la página pide el código). "almacen" es opcional (para pruebas).
 function codigoRecordado(textoBusqueda, app, almacen) {
   var id = idDeBarberia(textoBusqueda), clave = 'filo.ultimo.' + app;
+  if (esDemo(textoBusqueda)) return id;     // la demostración nunca lee ni pisa el código guardado de un barbero real
   try {
     if (almacen === undefined) almacen = (typeof localStorage !== 'undefined') ? localStorage : null;
     if (!almacen) return id;
