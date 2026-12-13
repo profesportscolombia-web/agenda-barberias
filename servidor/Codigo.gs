@@ -32,7 +32,7 @@ var NOMBRES_DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viern
 var DURACIONES_SERVICIO = [0, 30, 60, 90];   // 0 = «el cliente elige la duración»
 var MAX_SERVICIOS = 12;
 var PRECIO_MAX = 9999999;
-var DIAS_PRUEBA = 7;                  // prueba gratis del autorregistro
+var DIAS_PRUEBA = 21;                  // prueba gratis del autorregistro
 var MAX_REGISTROS_DIA = 10;           // autorregistros permitidos por día, en total
 var MAX_BARBERIAS_POR_WHATSAPP = 2;   // autorregistros permitidos por número de WhatsApp
 var BASE_WEB = 'https://profesportscolombia-web.github.io/agenda-barberias/';   // para los enlaces del correo (se puede cambiar en Propiedades del script: BASE_WEB)
