@@ -347,6 +347,7 @@
   var avisadas = {};
   var borrador = { logo: '' };
   var correoActual = '', conRecup = false;
+  var plan = { enPrueba: true, finPrueba: '', diasPrueba: 21, precioMes: 12450, precioSemestre: 64900, precioAnio: 119900 };   // lo manda el servidor
   var horEd = horarioPorDefecto(), svEd = serviciosPorDefecto();   // lo que se está editando en Configuración
   var timerAct = null, timerRec = null;
   try { avisadas = JSON.parse(sessionStorage.getItem('avisadas') || '{}'); } catch (e) { avisadas = {}; }
@@ -412,6 +413,7 @@
         clave = ''; $('errorLogin').textContent = d.error || 'No se pudo entrar.'; if (silencioso) mostrarLogin(d.error); return;
       }
       cfg = limpiarConfig(d.config); correoActual = typeof d.correo === 'string' ? d.correo : ''; conRecup = !!d.conRecuperacion;
+      if (d.plan && typeof d.plan === 'object') plan = d.plan;
       try { if (recordar) localStorage.setItem(K_CLAVE, clave); else localStorage.removeItem(K_CLAVE); } catch (e) { /* nada */ }
       $('vistaLogin').classList.add('oculto'); $('problema').classList.add('oculto'); $('app').classList.remove('oculto');
       aplicarTema(); pintarFiltro(); dibujar();
@@ -902,7 +904,7 @@
     $('enlaceClientes').value = enlacesBarberia(location.href.split('?')[0].replace(/[^\/]*$/, ''), idB).clientes;
     horEd = cfg.horario.map(function (d) { return d ? { a: d.a, z: d.z, da: d.da || '', dz: d.dz || '' } : null; });
     svEd = cfg.servicios.map(function (s) { return { nombre: s.nombre, duracion: s.duracion, precio: s.precio ? String(s.precio) : '' }; });
-    baEd = cfg.barberos.map(function (b) { return { id: b.id, nombre: b.nombre, activo: b.activo, horario: b.horario ? b.horario.map(function (d) { return d ? { a: d.a, z: d.z, da: d.da || '', dz: d.dz || '' } : null; }) : null, servicios: b.servicios ? b.servicios.slice() : null }; });
+    baEd = cfg.barberos.map(function (b) { return { id: b.id, nombre: b.nombre, activo: b.activo, horario: b.horario ? b.horario.map(function (d) { return d ? { a: d.a, z: d.z, da: d.da || '', dz: d.dz || '' } : null; }) : null, servicios: b.servicios ? b.servicios.slice() : null, vence: b.vence || '', estado: b.estado || '' }; });
     pintarHorario(); pintarServicios(); pintarBarberosEditor(); pintarEnlacesBarberos();
     $('avisoCitasFuera').classList.add('oculto'); $('cCorreo').value = correoActual; $('errorCorreo').textContent = '';
     $('codigoNuevoCaja').classList.add('oculto'); $('codigoNuevo').value = ''; pintarEstadoRecup();
@@ -983,6 +985,24 @@
       var nom = document.createElement('input'); nom.maxLength = 30; nom.value = b.nombre; nom.placeholder = 'Nombre (ejemplo: Paola)'; nom.setAttribute('aria-label', 'Nombre del barbero ' + (i + 1));
       nom.addEventListener('input', function () { b.nombre = nom.value; });
       caja.appendChild(ln); caja.appendChild(nom);
+      // Estado de pago de este barbero (cada barbero paga por su app después de la prueba gratis). No se puede cambiar desde aquí.
+      var est = document.createElement('div'); est.className = 'nota estadoPago'; est.style.margin = '4px 0';
+      if (!b.estado) {
+        est.textContent = plan.enPrueba ? 'Nuevo: queda con prueba gratis hasta que termine la de tu barbería (' + (plan.finPrueba ? fechaTexto(plan.finPrueba) : '') + ') cuando guardes.' : 'Nuevo: al guardar queda pendiente de pago (' + textoPesos(plan.precioMes) + ' al mes).';
+        est.className += ' nuevoBarbero';
+      } else {
+        var et = document.createElement('b'); et.textContent = textoEstadoBarbero(b); est.appendChild(et);
+        if (b.estado === 'pendiente') est.appendChild(document.createTextNode(' · escríbele al proveedor para activarlo.'));
+        else if (b.estado === 'vencido') est.appendChild(document.createTextNode(' · tus clientes ya no lo ven para reservar; sus citas siguen aquí.'));
+        if (b.estado === 'pendiente' || b.estado === 'vencido' || b.estado === 'activo' || b.estado === 'prueba') {
+          var url = (typeof WHATSAPP_PROVEEDOR === 'string') ? enlaceWhatsapp(WHATSAPP_PROVEEDOR, mensajePagoBarbero(cfg.nombre, idB, b, plan)) : '';
+          var bp = document.createElement('button'); bp.type = 'button'; bp.style.marginLeft = '6px';
+          bp.textContent = (b.estado === 'pendiente' ? 'Pagar' : 'Renovar') + ' a ' + (b.nombre || 'este barbero') + ' por WhatsApp';
+          if (url) bp.addEventListener('click', function () { window.open(url, '_blank', 'noopener'); }); else bp.disabled = true;
+          est.appendChild(document.createElement('br')); est.appendChild(bp);
+        }
+      }
+      caja.appendChild(est);
       var la = document.createElement('label'); la.className = 'casilla';
       var ca = document.createElement('input'); ca.type = 'checkbox'; ca.checked = b.activo;
       ca.addEventListener('change', function () { b.activo = ca.checked; });
@@ -1025,7 +1045,8 @@
   $('barberoAgregar').addEventListener('click', function () {
     if (baEd.length >= MAX_BARBEROS) return;
     var id = 1; baEd.forEach(function (b) { if (b.id >= id) id = b.id + 1; });     // el número de un barbero no se reutiliza
-    baEd.push({ id: id, nombre: '', activo: true, horario: null, servicios: null }); pintarBarberosEditor();
+    baEd.push({ id: id, nombre: '', activo: true, horario: null, servicios: null, vence: '', estado: '' }); pintarBarberosEditor();
+    if (!plan.enPrueba) avisar('Ojo: la prueba gratis ya terminó. Cada barbero paga por su app (' + textoPesos(plan.precioMes) + ' al mes). Al guardar, este barbero queda pendiente de pago hasta que lo actives con el proveedor.');
     var l = $('barberosEditor').querySelectorAll('input[maxlength="30"]'); if (l.length) l[l.length - 1].focus();
   });
   function barberosParaEnviar() {
@@ -1175,9 +1196,11 @@
         b.disabled = false;
         if (!d.ok) { if (respuestaGrave(d)) return; $('errorConfig').textContent = d.error || 'No se pudo guardar.'; return; }
         cfg = limpiarConfig(d.config); aplicarTema(); pintarFiltro(); dibujar();
+        if (d.plan && typeof d.plan === 'object') plan = d.plan;
         $('errorConfig').textContent = ''; mostrarVista('agenda');
         var fuera = d.citasFuera || 0;
-        avisar('Configuración guardada. Tus clientes ya ven los cambios.' + (fuera ? ' Ojo: ' + fuera + (fuera === 1 ? ' cita futura quedó' : ' citas futuras quedaron') + ' fuera del horario nuevo. No se borraron: están marcadas con borde punteado en la agenda.' : ''));
+        var pend = (d.barberosNuevos || []).filter(function (x) { return x.estado === 'pendiente'; }).map(function (x) { return x.nombre; });
+        avisar((pend.length ? 'Guardado. ' + pend.join(', ') + (pend.length === 1 ? ' queda pendiente de pago: tus clientes aún no lo ven.' : ' quedan pendientes de pago: tus clientes aún no los ven.') + ' Escríbele al proveedor desde Configuración > Barberos. ' : '') + 'Configuración guardada. Tus clientes ya ven los cambios.' + (fuera ? ' Ojo: ' + fuera + (fuera === 1 ? ' cita futura quedó' : ' citas futuras quedaron') + ' fuera del horario nuevo. No se borraron: están marcadas con borde punteado en la agenda.' : ''));
       }).catch(function () { b.disabled = false; $('errorConfig').textContent = 'No se pudo conectar. No se guardó nada.'; });
   });
   $('cambiarClave').addEventListener('click', function () {

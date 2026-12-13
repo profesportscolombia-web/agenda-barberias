@@ -61,6 +61,7 @@
     <p class="nota" id="notaRegistros"></p>
 
     <h2 style="margin-top:18px">Todas las barberías</h2>
+    <div class="tarjeta" id="cobro"></div>
     <div id="lista"></div>
     <p class="nota" id="notaLista"></p>
   </div>
@@ -158,7 +159,7 @@
       var h = document.createElement('h3'); h.textContent = b.nombre + ' · ' + b.id; caja.appendChild(h);
       var p = document.createElement('p'); p.style.margin = '2px 0';
       var s = document.createElement('b'); s.className = 'estado-' + b.estado; s.textContent = b.estado.toUpperCase();
-      p.appendChild(s); p.appendChild(document.createTextNode(' · se registró ' + b.alta + ' · prueba hasta ' + (b.vence || 'sin fecha'))); caja.appendChild(p);
+      p.appendChild(s); p.appendChild(document.createTextNode(' · se registró ' + b.alta + ' · prueba hasta ' + (b.vence || 'sin fecha') + ' · ' + (b.nBarberos || 0) + (b.nBarberos === 1 ? ' barbero' : ' barberos'))); caja.appendChild(p);
       var q = document.createElement('p'); q.style.margin = '2px 0';
       q.textContent = 'Administra: ' + (b.admin || '(sin nombre)') + ' · WhatsApp: ' + (b.whatsapp || '(no dejó)') + ' · Correo: ' + (b.correo ? 'sí dejó' : 'no dejó');
       caja.appendChild(q);
@@ -185,8 +186,46 @@
     si.addEventListener('click', function () { conf.classList.add('oculto'); alConfirmar(); });
   }
 
+  // Barberos de una barbería: estado y vencimiento de cada uno (cada barbero paga por su app: $12.450 al mes).
+  function pintarBarberosAdmin(caja, b) {
+    var t = document.createElement('p'); t.style.margin = '8px 0 2px'; t.innerHTML = '';
+    var tb = document.createElement('b'); tb.textContent = (b.nBarberos || 0) + (b.nBarberos === 1 ? ' barbero' : ' barberos'); t.appendChild(tb);
+    t.appendChild(document.createTextNode(' · en prueba ' + (b.nPrueba || 0) + ' · con pago al día ' + (b.nPagos || 0) + ' · vencidos ' + (b.nVencidos || 0) + ' · pendientes ' + (b.nPendientes || 0)));
+    caja.appendChild(t);
+    (b.barberos || []).forEach(function (x) {
+      var fila = document.createElement('div'); fila.className = 'dato';
+      var et = document.createElement('span'); et.style.flex = '1 1 auto'; et.style.minWidth = '150px';
+      et.textContent = x.nombre + (x.atiende ? '' : ' (no atiende)') + ' · ' + textoEstadoBarbero(x);
+      var inp = document.createElement('input'); inp.type = 'date'; inp.value = (x.vence && x.vence !== VENCE_SIN_LIMITE) ? x.vence : ''; inp.setAttribute('aria-label', 'Vencimiento de ' + x.nombre + ' en ' + b.nombre);
+      var bg = document.createElement('button'); bg.type = 'button'; bg.textContent = 'Fijar fecha';
+      var msj = document.createElement('div'); msj.className = 'nota'; msj.style.margin = '0 0 4px';
+      bg.addEventListener('click', function () {
+        msj.textContent = 'Guardando...';
+        llamar('admin_barbero_vence', { id: b.id, barbero: x.id, vence: inp.value }).then(function (d) {
+          if (!d.ok) { msj.textContent = d.error || 'No se pudo guardar.'; return; }
+          problema(''); return recargar();
+        }).catch(function () { msj.textContent = 'No se pudo conectar.'; });
+      });
+      fila.appendChild(et); fila.appendChild(inp); fila.appendChild(bg); caja.appendChild(fila); caja.appendChild(msj);
+    });
+    var pn = document.createElement('p'); pn.className = 'nota'; pn.style.margin = '2px 0';
+    pn.textContent = 'Vacío y «Fijar fecha» = pendiente de pago (los clientes no lo ven). Si un barbero paga, pon hasta cuándo.'; caja.appendChild(pn);
+  }
+
+  function pintarCobro(lista) {
+    var pagos = 0, prueba = 0, deuda = 0, nb = 0;
+    lista.forEach(function (b) { if (b.estado !== 'activa') return; pagos += b.nPagos || 0; prueba += b.nPrueba || 0; deuda += (b.nVencidos || 0) + (b.nPendientes || 0); nb += b.nBarberos || 0; });
+    var c = $('cobro'); c.innerHTML = '';
+    var l1 = document.createElement('p'); l1.style.margin = '0 0 4px';
+    var bt = document.createElement('b'); bt.textContent = 'Cobro mensual estimado: ' + textoPesos(pagos * 12450); l1.appendChild(bt);
+    l1.appendChild(document.createTextNode(' (' + pagos + (pagos === 1 ? ' barbero' : ' barberos') + ' con pago al día × $12.450 al mes)'));
+    var l2 = document.createElement('p'); l2.className = 'nota'; l2.style.margin = '0';
+    l2.textContent = 'En prueba gratis: ' + prueba + ' · vencidos o pendientes de pago: ' + deuda + ' (' + textoPesos(deuda * 12450) + ' al mes si pagaran) · total de barberos en barberías activas: ' + nb + '. El pago lo cobras tú por WhatsApp; la app no cobra.';
+    c.appendChild(l1); c.appendChild(l2);
+  }
+
   function pintarLista(lista) {
-    pintarRegistros(lista);
+    pintarRegistros(lista); pintarCobro(lista);
     var cont = $('lista'); cont.innerHTML = '';
     $('notaLista').textContent = lista.length ? lista.length + ' barbería(s).' : 'Todavía no hay barberías. Crea la primera arriba.';
     lista.forEach(function (b) {
@@ -203,6 +242,7 @@
       var inp = document.createElement('input'); inp.type = 'date'; inp.value = b.vence || ''; inp.setAttribute('aria-label', 'Nuevo vencimiento de ' + b.nombre);
       var bv = document.createElement('button'); bv.type = 'button'; bv.textContent = 'Guardar vencimiento';
       v.appendChild(inp); v.appendChild(bv); caja.appendChild(v);
+      pintarBarberosAdmin(caja, b);
       var bt = document.createElement('div'); bt.className = 'botones';
       var be = document.createElement('button'); be.type = 'button'; be.textContent = b.activa ? 'Suspender' : 'Activar'; if (b.activa) be.className = 'peligro';
       var br = document.createElement('button'); br.type = 'button'; br.textContent = 'Restablecer clave';

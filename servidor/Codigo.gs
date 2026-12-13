@@ -1,6 +1,6 @@
 /**
  * AGENDA PARA BARBERÍAS - SERVICIO ADMINISTRADO POR EL PROVEEDOR (Julián) - versión 6
- * (v6: varios barberos por barbería; las citas y los bloqueos guardan el barbero. v4: «Bloqueos». v5: horario y servicios propios de cada barbería, autorregistro con prueba de 7 días,
+ * (v6: varios barberos por barbería; cada barbero tiene su propio vencimiento y paga aparte; las citas y los bloqueos guardan el barbero. v4: «Bloqueos». v5: horario y servicios propios de cada barbería, autorregistro con prueba de 7 días,
  *  aviso por correo al proveedor y código de recuperación de clave.)
  *
  * Un solo proyecto de Apps Script, pegado en la hoja «Administración» de Julián.
@@ -47,7 +47,9 @@ var MAX_LOGO = 45000;                 // caracteres; una celda de Google Sheets 
 var COLUMNAS = ['id', 'fecha', 'inicio', 'duracion', 'servicio', 'nombre', 'telefono', 'origen', 'recordar', 'recordarCliente', 'creada', 'barbero'];
 var MAX_BARBEROS = 10;               // barberos por barbería (el número de cada uno va de 1 a 99)
 var COL_BARB = ['id', 'nombre', 'hoja', 'sal', 'clave_hash', 'activa', 'alta', 'vence', 'notas', 'origen', 'admin', 'whatsapp', 'correo', 'recuperacion'];
-var CLAVES_CONFIG = ['nombre', 'logo', 'principal', 'acento', 'fondo', 'whatsapp', 'recordarDefecto', 'horario', 'servicios', 'barberos'];
+var CLAVES_CONFIG = ['nombre', 'logo', 'principal', 'acento', 'fondo', 'whatsapp', 'recordarDefecto', 'horario', 'servicios', 'barberos', 'vencimientos'];
+var SIN_LIMITE = '9999-12-31';        // vencimiento de un barbero de una barbería sin fecha de vencimiento
+var PRECIOS_BARBERO = { mes: 12450, semestre: 64900, anio: 119900 };   // por barbero (Julián cobra a mano)
 var COL_BLOQ = ['id', 'tipo', 'fecha', 'dias', 'inicio', 'fin', 'motivo', 'creada', 'barbero'];   // barbero: 0 o vacío = toda la barbería
 var TIPOS_BLOQ = ['dia', 'rango', 'semanal'];
 var MAX_BLOQUEOS = 300;               // bloqueos guardados por barbería
@@ -108,7 +110,7 @@ function manejar_(p) {
     if (errClave) return { ok: false, error: errClave, codigo: 'clave' };
     if (accion === 'listar') return listar_(b);
     if (accion === 'bloqueos_listar') return bloqueosListar_(b);
-    if (accion === 'config_leer') return { ok: true, config: leerConfig_(abrirHoja_(b)), correo: b.correo, conRecuperacion: !!b.recup };
+    if (accion === 'config_leer') return { ok: true, config: configConEstados_(b, leerConfig_(abrirHoja_(b))), plan: planBarberia_(b), correo: b.correo, conRecuperacion: !!b.recup };
     return conCandado_(function () {
       if (accion === 'crear') return crear_(b, p);
       if (accion === 'editar') return editar_(b, p);
@@ -368,12 +370,13 @@ function admin_(accion, p) {
   if (err) return { ok: false, error: err, codigo: 'clave' };
   if (accion === 'admin_ping') return { ok: true, version: VERSION };
   if (accion === 'admin_listar') return adminListar_();
-  var escribe = ['admin_crear', 'admin_estado', 'admin_vence', 'admin_notas', 'admin_reset'];
+  var escribe = ['admin_crear', 'admin_estado', 'admin_vence', 'admin_notas', 'admin_reset', 'admin_barbero_vence'];
   if (escribe.indexOf(accion) < 0) return { ok: false, error: 'Acción desconocida.' };
   return conCandado_(function () {
     if (accion === 'admin_crear') return adminCrear_(p);
     var b = buscarBarberia_(String(p.id || '').trim().toLowerCase());
     if (!b) return { ok: false, error: 'No existe esa barbería.' };
+    if (accion === 'admin_barbero_vence') return adminBarberoVence_(b, p);
     if (accion === 'admin_estado') {
       b.activa = p.activa === true || esSi_(p.activa);
     } else if (accion === 'admin_vence') {
@@ -395,10 +398,39 @@ function admin_(accion, p) {
   });
 }
 
+// Julián fija el vencimiento de UN barbero de una barbería (AAAA-MM-DD, o vacío = pendiente de pago).
+function adminBarberoVence_(b, p) {
+  var v = String(p.vence == null ? '' : p.vence).trim();
+  if (v !== '' && !fechaValida_(v)) return { ok: false, error: 'La fecha de vencimiento no es válida (año-mes-día).' };
+  var ss = abrirHoja_(b), cfg = leerConfig_(ss), id = Number(p.barbero);
+  if (!buscarBarbero_(cfg, id)) return { ok: false, error: 'Esa barbería no tiene ese barbero.' };
+  var m = {};
+  Object.keys(cfg.vencimientos || {}).forEach(function (k) { m[k] = cfg.vencimientos[k]; });
+  cfg.barberos.forEach(function (x) { if (!tieneVence_(cfg, x.id)) m[String(x.id)] = venceBarbero_(b, cfg, x.id); });   // los que heredaban quedan con su fecha
+  m[String(id)] = v;
+  cfg.vencimientos = m;
+  escribirConfig_(ss, cfg);
+  // La barbería no puede vencer antes que su barbero que más dura (si la barbería tiene fecha).
+  if (v !== '' && b.vence && b.vence < v) { b.vence = v; escribirFilaBarberia_(b); }
+  return { ok: true, barberia: resumen_(b) };
+}
+
+function resumenBarberos_(b) {
+  try {
+    var cfg = leerConfig_(abrirHoja_(b)), c = configConEstados_(b, cfg), n = { prueba: 0, activo: 0, vencido: 0, pendiente: 0 };
+    var lista = c.barberos.map(function (x) { n[x.estado]++; return { id: x.id, nombre: x.nombre, atiende: x.activo, vence: x.vence, estado: x.estado }; });
+    return { barberos: lista, nBarberos: lista.length, nPrueba: n.prueba, nPagos: n.activo, nVencidos: n.vencido, nPendientes: n.pendiente,
+      totalMes: n.activo * PRECIOS_BARBERO.mes, porCobrarMes: (n.vencido + n.pendiente) * PRECIOS_BARBERO.mes };
+  } catch (e) { return { barberos: [], nBarberos: 0, nPrueba: 0, nPagos: 0, nVencidos: 0, nPendientes: 0, totalMes: 0, porCobrarMes: 0, errorHoja: true }; }
+}
+
 function resumen_(b) {
+  var rb = resumenBarberos_(b);
   return { id: b.id, nombre: b.nombre, estado: estadoBarberia_(b), activa: b.activa, alta: b.alta, vence: b.vence, notas: b.notas,
     origen: b.origen, admin: b.admin, whatsapp: b.whatsapp, correo: b.correo, conRecuperacion: !!b.recup,
-    hojaUrl: 'https://docs.google.com/spreadsheets/d/' + b.hoja };
+    hojaUrl: 'https://docs.google.com/spreadsheets/d/' + b.hoja,
+    barberos: rb.barberos, nBarberos: rb.nBarberos, nPrueba: rb.nPrueba, nPagos: rb.nPagos, nVencidos: rb.nVencidos, nPendientes: rb.nPendientes,
+    totalMes: rb.totalMes, porCobrarMes: rb.porCobrarMes };
 }
 
 function adminListar_() {
@@ -458,7 +490,7 @@ function prepararHojasBarberia_(ss, nombre, whatsapp) {
 
 function configPorDefecto_(nombre) {
   return { nombre: nombre || 'Mi Barbería', logo: '', principal: '#9be15d', acento: '#ffd24d', fondo: '#1b1f1d', whatsapp: '', recordarDefecto: 15,
-    horario: horarioPorDefecto_(), servicios: serviciosPorDefecto_(), barberos: barberosPorDefecto_() };
+    horario: horarioPorDefecto_(), servicios: serviciosPorDefecto_(), barberos: barberosPorDefecto_(), vencimientos: {} };
 }
 
 /* ----- Horario de la barbería: 7 días (0 = domingo ... 6 = sábado). Cada día es null (no atiende) o {a, z, da, dz}:
@@ -609,6 +641,88 @@ function normalizarBarberos_(entrada) {
   return { barberos: res };
 }
 
+/* ----- Vencimiento de cada barbero (cada barbero paga por su app) -----
+   cfg.vencimientos = { "id del barbero": "AAAA-MM-DD" o "" }. Lo escribe solo el servidor; el dueño de la barbería no lo puede cambiar.
+   - Sin entrada: barbero de antes (o primero de la barbería): hereda el vencimiento de la barbería (sin fecha = sin límite).
+   - "" (vacío): pendiente de pago, hasta que Julián le ponga fecha en admin.
+   - Las entradas nunca se borran: quitar y volver a crear un barbero con el mismo número no da días gratis. */
+function leerVencimientos_(texto) {
+  var o = {};
+  try { o = JSON.parse(String(texto || '{}')); } catch (e) { o = {}; }
+  var res = {};
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return res;
+  Object.keys(o).forEach(function (k) {
+    if (!/^\d{1,2}$/.test(k)) return;
+    var v = String(o[k] == null ? '' : o[k]).trim();
+    if (v === '' || fechaValida_(v)) res[k] = v;
+  });
+  return res;
+}
+function tieneVence_(cfg, id) { return !!cfg.vencimientos && Object.prototype.hasOwnProperty.call(cfg.vencimientos, String(id)); }
+function venceBarbero_(b, cfg, id) {
+  if (tieneVence_(cfg, id)) return cfg.vencimientos[String(id)];
+  return b.vence ? b.vence : SIN_LIMITE;
+}
+function finPrueba_(b) { return b.alta ? sumaDias_(b.alta, DIAS_PRUEBA) : ''; }
+function enPrueba_(b) { var f = finPrueba_(b); return !!f && ahoraBogota_().fecha <= f; }
+// 'prueba' | 'activo' | 'vencido' | 'pendiente'
+function estadoBarbero_(b, cfg, x) {
+  var v = venceBarbero_(b, cfg, x.id), hoy = ahoraBogota_().fecha;
+  if (v === '') return 'pendiente';
+  if (v < hoy) return 'vencido';
+  var fp = finPrueba_(b);
+  return (fp && v <= fp && hoy <= fp) ? 'prueba' : 'activo';
+}
+function barberoVigente_(b, cfg, x) { var e = estadoBarbero_(b, cfg, x); return e === 'prueba' || e === 'activo'; }
+// Los que los clientes pueden ver y reservar: atienden y tienen el pago al día (o están en la prueba).
+function barberosVisibles_(b, cfg) { return barberosActivos_(cfg).filter(function (x) { return barberoVigente_(b, cfg, x); }); }
+function sinBarberos_() { return { ok: false, error: MSG_NO_DISPONIBLE, codigo: 'no_disponible' }; }
+// Copia de la configuración con el vencimiento y el estado de cada barbero (para el dueño y para admin). No se guarda así.
+function configConEstados_(b, cfg) {
+  var c = {};
+  Object.keys(cfg).forEach(function (k) { if (k !== 'vencimientos') c[k] = cfg[k]; });
+  c.barberos = cfg.barberos.map(function (x) {
+    var y = {}; Object.keys(x).forEach(function (k) { y[k] = x[k]; });
+    y.vence = venceBarbero_(b, cfg, x.id); y.estado = estadoBarbero_(b, cfg, x);
+    return y;
+  });
+  return c;
+}
+function planBarberia_(b) {
+  return { enPrueba: enPrueba_(b), finPrueba: finPrueba_(b), diasPrueba: DIAS_PRUEBA, precioMes: PRECIOS_BARBERO.mes, precioSemestre: PRECIOS_BARBERO.semestre, precioAnio: PRECIOS_BARBERO.anio };
+}
+// Al guardar la configuración: decide el vencimiento de los barberos nuevos y congela el de los que se quitan. Devuelve los nuevos.
+function asignarVencimientos_(b, antes, cfg) {
+  var m = {}, nuevos = [];
+  Object.keys(antes.vencimientos || {}).forEach(function (k) { m[k] = antes.vencimientos[k]; });
+  var idsNuevos = {}, idsViejos = {};
+  cfg.barberos.forEach(function (x) { idsNuevos[x.id] = true; });
+  (antes.barberos || []).forEach(function (x) {
+    idsViejos[x.id] = true;
+    if (!idsNuevos[x.id] && !tieneVence_(antes, x.id)) m[String(x.id)] = venceBarbero_(b, antes, x.id);   // se quitó: queda guardado su vencimiento
+  });
+  var fp = finPrueba_(b);
+  cfg.barberos.forEach(function (x) {
+    var k = String(x.id);
+    if (Object.prototype.hasOwnProperty.call(m, k) || idsViejos[x.id]) return;   // ya conocido (o de antes: hereda el de la barbería)
+    var v = '';
+    if (enPrueba_(b)) { v = fp; if (b.vence && b.vence < v) v = b.vence; }       // dentro de la prueba: gratis hasta que termine la prueba
+    m[k] = v; nuevos.push(x);                                                   // después de la prueba: pendiente de pago
+  });
+  cfg.vencimientos = m;
+  return nuevos;
+}
+function avisoBarberoNuevo_(b, cfg, nuevos) {
+  var lineas = nuevos.map(function (x) {
+    var e = estadoBarbero_(b, cfg, x), v = venceBarbero_(b, cfg, x.id);
+    return '- ' + x.nombre + ' (número ' + x.id + '): ' + (e === 'pendiente' ? 'PENDIENTE DE PAGO (la prueba ya terminó)' : 'prueba gratis hasta ' + v);
+  });
+  avisarProveedor_('Barbero nuevo en ' + b.nombre,
+    'La barbería ' + b.nombre + ' (código ' + b.id + ') agregó ' + (nuevos.length === 1 ? 'un barbero' : nuevos.length + ' barberos') + ':\n' + lineas.join('\n') +
+    '\n\nPrecio por barbero: $' + PRECIOS_BARBERO.mes + ' al mes. Cuando te paguen, fija su vencimiento en admin.html (barbería > barberos).' +
+    '\nWhatsApp registrado: ' + (b.whatsapp || '(no dejó)') + '\n\nPor seguridad este correo NO lleva claves.');
+}
+
 function buscarBarbero_(cfg, id) {
   var l = cfg.barberos || barberosPorDefecto_();
   for (var i = 0; i < l.length; i++) if (l[i].id === Number(id)) return l[i];
@@ -722,6 +836,7 @@ function leerConfig_(ss) {
   var cfg = base;
   CLAVES_CONFIG.forEach(function (k) {
     if (crudo[k] === undefined) return;
+    if (k === 'vencimientos') { cfg.vencimientos = leerVencimientos_(crudo[k]); return; }
     var parcial = {}; parcial[k] = crudo[k];
     var r = normalizarConfig_(parcial, cfg);
     if (r.cfg) cfg = r.cfg;
@@ -732,6 +847,7 @@ function leerConfig_(ss) {
 function escribirConfig_(ss, cfg) {
   var h = hojaConfig_(ss);
   var filas = CLAVES_CONFIG.map(function (k) {
+    if (k === 'vencimientos') return [k, JSON.stringify(cfg.vencimientos || {})];
     if (k === 'horario' || k === 'servicios' || k === 'barberos') return [k, JSON.stringify(cfg[k] == null ? '' : cfg[k])];   // listas: se guardan como texto JSON
     return [k, String(cfg[k] == null ? '' : cfg[k])];
   });
@@ -742,17 +858,23 @@ function escribirConfig_(ss, cfg) {
 
 function configPublica_(b) {
   var c = leerConfig_(abrirHoja_(b));
-  // Nunca claves, nunca el recordatorio interno, nunca datos de clientes.
+  var visibles = barberosVisibles_(b, c);
+  if (!visibles.length) return sinBarberos_();
+  // Nunca claves, nunca el recordatorio interno, nunca datos de clientes ni vencimientos.
   return { ok: true, config: { nombre: c.nombre, logo: c.logo, principal: c.principal, acento: c.acento, fondo: c.fondo, whatsapp: c.whatsapp,
     horario: c.horario, servicios: c.servicios,
-    barberos: barberosActivos_(c).map(function (x) { return { id: x.id, nombre: x.nombre, horario: x.horario, servicios: x.servicios }; }) } };
+    barberos: visibles.map(function (x) { return { id: x.id, nombre: x.nombre, horario: x.horario, servicios: x.servicios }; }) } };
 }
 
 function guardarConfig_(b, p) {
   var ss = abrirHoja_(b);
-  var r = normalizarConfig_(p.config || {}, leerConfig_(ss));
+  var antes = leerConfig_(ss);
+  var r = normalizarConfig_(p.config || {}, antes);
   if (r.error) return { ok: false, error: r.error };
+  // El vencimiento de cada barbero NO lo cambia el dueño: se ignora lo que mande y se conserva lo guardado (solo Julián lo cambia en admin).
+  var nuevos = asignarVencimientos_(b, antes, r.cfg);
   escribirConfig_(ss, r.cfg);
+  if (nuevos.length) avisoBarberoNuevo_(b, r.cfg, nuevos);
   // Las citas que quedaron fuera del horario nuevo NO se borran: solo se cuenta cuántas son para avisarle a la barbera.
   var hoy = ahoraBogota_().fecha;
   var fuera = leerCitas_(ss).filter(function (c) { return c.fecha >= hoy && citaFueraDeHorario_(c, horarioDeBarbero_(r.cfg, buscarBarbero_(r.cfg, barberoDeCita_(c, r.cfg)))); }).length;
@@ -761,7 +883,8 @@ function guardarConfig_(b, p) {
     var fila = buscarBarberia_(b.id);
     if (fila) { fila.whatsapp = r.cfg.whatsapp; escribirFilaBarberia_(fila); }
   }
-  return { ok: true, config: r.cfg, citasFuera: fuera };
+  return { ok: true, config: configConEstados_(b, r.cfg), citasFuera: fuera, plan: planBarberia_(b),
+    barberosNuevos: nuevos.map(function (x) { return { id: x.id, nombre: x.nombre, estado: estadoBarbero_(b, r.cfg, x) }; }) };
 }
 
 function cambiarClave_(b, p) {
@@ -956,7 +1079,8 @@ function libres_(b, p) {
   var ss = abrirHoja_(b);
   var cfg = leerConfig_(ss);
   var citas = leerCitas_(ss), bloqueos = leerBloqueos_(ss);
-  var activos = barberosActivos_(cfg), por = {}, principal = activos[0];
+  var activos = barberosVisibles_(b, cfg), por = {}, principal = activos[0];
+  if (!activos.length) return sinBarberos_();
   var pedido = Number(p.barbero) || 0;
   activos.forEach(function (x) {
     por[String(x.id)] = ocupacionBarbero_(cfg, x, citas, bloqueos, fecha);
@@ -975,10 +1099,11 @@ function reservar_(b, p) {
   var cfg = leerConfig_(ss);
   var bloqueos = leerBloqueos_(ss);
   // Con un solo barbero activo no se pregunta nada. Con varios: el que el cliente eligió o, si no eligió (0), el primero libre.
-  var activos = barberosActivos_(cfg), pedido = Number(p.barbero) || 0, candidatos;
+  var activos = barberosVisibles_(b, cfg), pedido = Number(p.barbero) || 0, candidatos;
+  if (!activos.length) return sinBarberos_();
   if (pedido) {
     var pb = buscarBarbero_(cfg, pedido);
-    if (!pb || !pb.activo) return { ok: false, error: 'Ese barbero no está disponible. Elige otro.' };
+    if (!pb || !pb.activo || !barberoVigente_(b, cfg, pb)) return { ok: false, error: 'Ese barbero no está disponible. Elige otro.' };
     candidatos = [pb];
   } else candidatos = activos;
   var elegido = null, errores = [];

@@ -25,6 +25,7 @@
   <div id="problema" class="aviso oculto"></div>
 
   <div id="formulario" class="oculto">
+    <div id="avisoBarbero" class="aviso oculto" role="status"></div>
     <div id="pasoBarbero" class="oculto">
       <h2 class="paso">¿Con quién quieres tu cita?</h2>
       <div class="opciones" id="barberos"></div>
@@ -129,6 +130,10 @@
     var pEnlace = barberoDelEnlace(location.search), guardado = 0;
     try { guardado = parseInt(localStorage.getItem(K_BARBERO) || '0', 10) || 0; } catch (e) { guardado = 0; }
     estado.barbero = 0;
+    // El enlace de un barbero que no tiene agenda disponible (sin pagar o que ya no atiende): aviso amable; se puede reservar con los demás.
+    var av = $('avisoBarbero');
+    if (pEnlace && !activos().some(function (b) { return b.id === pEnlace; })) { av.textContent = 'Este barbero no tiene agenda disponible por ahora.' + (activos().length ? ' Puedes reservar con otro barbero de ' + cfg.nombre + '.' : ''); av.classList.remove('oculto'); }
+    else av.classList.add('oculto');
     [pEnlace, guardado].some(function (n) {
       if (n && activos().some(function (b) { return b.id === n; })) { estado.barbero = n; return true; }
       return false;

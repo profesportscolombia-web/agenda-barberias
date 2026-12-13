@@ -453,10 +453,33 @@ function validarBarberos(l) {
 function limpiarBarberos(l) {
   if (validarBarberos(l) !== '') return barberosPorDefecto();
   return l.map(function (x) {
-    return { id: Number(x.id), nombre: limpiarNombreBarbero(x.nombre), activo: x.activo !== false,
+    var y = { id: Number(x.id), nombre: limpiarNombreBarbero(x.nombre), activo: x.activo !== false,
       horario: (x.horario === null || x.horario === undefined) ? null : limpiarHorario(x.horario),
       servicios: Array.isArray(x.servicios) ? x.servicios.map(String) : null };
+    // Solo para mostrar (los pone el servidor; el servidor no acepta que se cambien desde la agenda).
+    if (typeof x.vence === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.vence)) y.vence = x.vence;
+    if (ESTADOS_BARBERO.indexOf(x.estado) >= 0) y.estado = x.estado;
+    return y;
   });
+}
+var ESTADOS_BARBERO = ['prueba', 'activo', 'vencido', 'pendiente'];
+var VENCE_SIN_LIMITE = '9999-12-31';
+function textoPesos(n) { return '$' + String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+// Texto del estado de un barbero para el dueño y para Julián. x = {estado, vence}.
+function textoEstadoBarbero(x) {
+  if (!x || !x.estado) return '';
+  if (x.estado === 'pendiente') return 'Pendiente de pago';
+  var hasta = x.vence === VENCE_SIN_LIMITE ? 'sin fecha límite' : 'hasta el ' + fechaTexto(x.vence);
+  if (x.estado === 'prueba') return 'Prueba gratis ' + hasta;
+  if (x.estado === 'vencido') return 'Vencido el ' + fechaTexto(x.vence);
+  return 'Activo ' + hasta;
+}
+// Mensaje de WhatsApp para pagar o renovar a UN barbero (cada barbero paga por su app).
+function mensajePagoBarbero(nombreBarberia, codigo, x, plan) {
+  var p = plan || {};
+  var precios = (p.precioMes ? textoPesos(p.precioMes) + ' al mes' + (p.precioSemestre ? ', ' + textoPesos(p.precioSemestre) + ' el semestre o ' + textoPesos(p.precioAnio) + ' el año' : '') : '');
+  return 'Hola, quiero ' + (x.estado === 'pendiente' ? 'activar' : 'renovar') + ' la app de mi barbero ' + x.nombre + ' en la barbería ' + nombreBarberia +
+    ' (código ' + codigo + ').' + (precios ? ' Entiendo que cada barbero paga por su app (' + precios + '). ¿Cómo hago el pago?' : ' ¿Cómo hago el pago?');
 }
 function buscarBarberoPorId(barberos, id) {
   var l = barberos || barberosPorDefecto();

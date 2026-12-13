@@ -4,7 +4,7 @@
 //  - NUNCA se guarda nada que venga de otro sitio (en especial script.google.com, donde están las citas y los datos).
 //  - admin.html (administración del proveedor) tampoco se guarda.
 //  - Cada vez que cambies archivos de la app, sube el número de VERSION para que los aparatos se actualicen.
-const VERSION = 'filo-v6';
+const VERSION = 'filo-v7';
 const ARCHIVOS = [
   './', './index.html', './barbero.html', './clientes.html', './registro.html',
   './estilo.css', './config.js', './comun.js', './api.js', './pwa.js',
