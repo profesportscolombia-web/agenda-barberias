@@ -4,6 +4,15 @@
 (function () {
   var APP = /clientes\.html/.test(location.pathname) ? 'clientes' : 'barbero';
 
+  /* ---- 0. iPhone/iPad: sin manifest, Safari guarda en la pantalla de inicio la dirección EXACTA (con ?b= y &p=).
+     Con manifest usaría su start_url fijo y la app de inicio (que no comparte datos con Safari) pediría el código.
+     En Android el manifest se queda: Chrome exige start_url para instalar (web.dev, «install criteria») y la app
+     instalada comparte datos con Chrome, así que recuerda la barbería (paso 2). ---- */
+  if (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+    var lm = document.querySelector('link[rel="manifest"]');
+    if (lm && lm.parentNode) lm.parentNode.removeChild(lm);
+  }
+
   /* ---- 1. Para que abra rápido y sin conexión ---- */
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* sin SW: la página funciona igual */ }); });
