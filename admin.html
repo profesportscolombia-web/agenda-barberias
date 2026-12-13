@@ -48,12 +48,19 @@
       <label>Clave</label><div class="dato"><input id="eClave" readonly><button data-copiar="eClave" type="button">Copiar</button></div>
       <label>Enlace del barbero (agenda)</label><div class="dato"><input id="eBarbero" readonly><button data-copiar="eBarbero" type="button">Copiar</button></div>
       <label>Enlace de los clientes (reservas)</label><div class="dato"><input id="eClientes" readonly><button data-copiar="eClientes" type="button">Copiar</button></div>
+      <button class="wa oculto" id="eWhatsapp" type="button">Enviar por WhatsApp</button>
+      <p class="nota oculto" id="eWhatsappNota">Se abre WhatsApp con el mensaje armado para el número de esa barbería; tú pulsas «Enviar» allá.</p>
       <button class="ancho" id="copiarTodo" type="button">Copiar todo en un mensaje</button>
       <button class="ancho" id="cerrarEntrega" type="button">Ya lo copié: ocultar</button>
     </div>
 
     <div class="botones"><button id="actualizar">Actualizar lista</button><button id="salir" class="peligro">Salir</button></div>
-    <h2 style="margin-top:18px">Barberías</h2>
+    <h2 style="margin-top:18px">Registros nuevos</h2>
+    <p class="nota" style="margin-top:0">Barberías que se registraron solas (prueba de 7 días). Escríbeles por WhatsApp para darles la bienvenida y ofrecerles seguir.</p>
+    <div id="registros"></div>
+    <p class="nota" id="notaRegistros"></p>
+
+    <h2 style="margin-top:18px">Todas las barberías</h2>
     <div id="lista"></div>
     <p class="nota" id="notaLista"></p>
   </div>
@@ -100,8 +107,11 @@
   }
   $('actualizar').addEventListener('click', recargar);
 
-  function mostrarEntrega(titulo, nombre, id, claveTexto) {
+  var entregaActual = null;   // {nombre, id, clave, whatsapp}: solo en memoria, se borra al ocultar
+  function mostrarEntrega(titulo, nombre, id, claveTexto, whatsapp, claveReal) {
     var e = enlacesBarberia(baseUrl, id);
+    entregaActual = claveReal && whatsapp ? { nombre: nombre, id: id, clave: claveTexto, whatsapp: whatsapp } : null;
+    $('eWhatsapp').classList.toggle('oculto', !entregaActual); $('eWhatsappNota').classList.toggle('oculto', !entregaActual);
     $('entregaTitulo').textContent = titulo;
     $('eNombre').value = nombre; $('eId').value = id; $('eClave').value = claveTexto; $('eBarbero').value = e.barbero; $('eClientes').value = e.clientes;
     $('entrega').classList.remove('oculto'); $('entrega').scrollIntoView();
@@ -115,8 +125,13 @@
     copiarTexto(t, null); $('copiarTodo').textContent = 'Copiado';
     setTimeout(function () { $('copiarTodo').textContent = 'Copiar todo en un mensaje'; }, 1500);
   });
+  $('eWhatsapp').addEventListener('click', function () {
+    if (!entregaActual) return;
+    var url = enlaceClaveNuevaWhatsapp(entregaActual.whatsapp, entregaActual.nombre, entregaActual.id, entregaActual.clave, baseUrl);
+    if (url) window.open(url, '_blank', 'noopener'); else problema('El WhatsApp de esa barbería no parece válido.');
+  });
   $('cerrarEntrega').addEventListener('click', function () {
-    $('eClave').value = ''; $('entrega').classList.add('oculto');
+    $('eClave').value = ''; entregaActual = null; $('entrega').classList.add('oculto');
   });
 
   $('crear').addEventListener('click', function () {
@@ -128,12 +143,50 @@
       b.disabled = false;
       if (!d.ok) { $('errorCrear').textContent = d.error || 'No se pudo crear.'; return; }
       $('errorCrear').textContent = ''; $('nNombre').value = ''; $('nNotas').value = '';
-      mostrarEntrega('Barbería creada: datos para entregar', d.nombre, d.id, d.claveInicial);
+      mostrarEntrega('Barbería creada: datos para entregar', d.nombre, d.id, d.claveInicial, '', true);
       recargar();
     }).catch(function () { b.disabled = false; $('errorCrear').textContent = 'No se pudo confirmar. Antes de volver a crear, pulsa «Actualizar lista» por si ya se creó.'; });
   });
 
+  function linkWhatsapp(b, texto) { return enlaceWhatsapp(b.whatsapp, texto); }
+  function pintarRegistros(lista) {
+    var cont = $('registros'); cont.innerHTML = '';
+    var nuevos = lista.filter(function (b) { return b.origen === 'autorregistro'; }).sort(function (x, y) { return x.alta < y.alta ? 1 : x.alta > y.alta ? -1 : 0; });
+    $('notaRegistros').textContent = nuevos.length ? nuevos.length + ' registro(s) por su cuenta.' : 'Todavía nadie se ha registrado por su cuenta.';
+    nuevos.forEach(function (b) {
+      var caja = document.createElement('div'); caja.className = 'barberia';
+      var h = document.createElement('h3'); h.textContent = b.nombre + ' · ' + b.id; caja.appendChild(h);
+      var p = document.createElement('p'); p.style.margin = '2px 0';
+      var s = document.createElement('b'); s.className = 'estado-' + b.estado; s.textContent = b.estado.toUpperCase();
+      p.appendChild(s); p.appendChild(document.createTextNode(' · se registró ' + b.alta + ' · prueba hasta ' + (b.vence || 'sin fecha'))); caja.appendChild(p);
+      var q = document.createElement('p'); q.style.margin = '2px 0';
+      q.textContent = 'Administra: ' + (b.admin || '(sin nombre)') + ' · WhatsApp: ' + (b.whatsapp || '(no dejó)') + ' · Correo: ' + (b.correo ? 'sí dejó' : 'no dejó');
+      caja.appendChild(q);
+      var bt = document.createElement('div'); bt.className = 'botones';
+      var bw = document.createElement('button'); bw.type = 'button'; bw.className = 'wa'; bw.style.marginTop = '0'; bw.textContent = 'Escribirle por WhatsApp';
+      var url = linkWhatsapp(b, 'Hola, te escribo de ' + (typeof NOMBRE_SERVICIO === 'string' ? NOMBRE_SERVICIO : 'la agenda para barberías') + '. Vi que creaste la agenda de ' + b.nombre + '. ¿Cómo te ha ido? Cualquier duda me dices.');
+      bw.disabled = !url;
+      bw.addEventListener('click', function () { if (url) window.open(url, '_blank', 'noopener'); });
+      bt.appendChild(bw); caja.appendChild(bt);
+      cont.appendChild(caja);
+    });
+  }
+
+  // Confirmación SIN ventanas emergentes: el botón de la acción muestra, justo debajo, un segundo botón para confirmar.
+  function conDosPasos(contenedor, boton, pregunta, textoSi, alConfirmar) {
+    var conf = document.createElement('div'); conf.className = 'aviso oculto confirma';
+    var t = document.createElement('p'); t.style.margin = '0 0 6px'; t.textContent = pregunta; conf.appendChild(t);
+    var bs = document.createElement('div'); bs.className = 'botones'; bs.style.marginTop = '0';
+    var si = document.createElement('button'); si.type = 'button'; si.className = 'peligro'; si.textContent = textoSi;
+    var no = document.createElement('button'); no.type = 'button'; no.textContent = 'Cancelar';
+    bs.appendChild(si); bs.appendChild(no); conf.appendChild(bs); contenedor.appendChild(conf);
+    boton.addEventListener('click', function () { conf.classList.remove('oculto'); });
+    no.addEventListener('click', function () { conf.classList.add('oculto'); });
+    si.addEventListener('click', function () { conf.classList.add('oculto'); alConfirmar(); });
+  }
+
   function pintarLista(lista) {
+    pintarRegistros(lista);
     var cont = $('lista'); cont.innerHTML = '';
     $('notaLista').textContent = lista.length ? lista.length + ' barbería(s).' : 'Todavía no hay barberías. Crea la primera arriba.';
     lista.forEach(function (b) {
@@ -142,6 +195,9 @@
       var p = document.createElement('p'); p.style.margin = '2px 0';
       var s = document.createElement('b'); s.className = 'estado-' + b.estado; s.textContent = b.estado.toUpperCase();
       p.appendChild(s); p.appendChild(document.createTextNode(' · alta ' + b.alta + ' · vence ' + (b.vence || 'sin vencimiento'))); caja.appendChild(p);
+      var pw = document.createElement('p'); pw.className = 'nota'; pw.style.margin = '2px 0';
+      pw.textContent = 'WhatsApp: ' + (b.whatsapp || '(no registrado)') + (b.origen === 'autorregistro' ? ' · se registró sola' + (b.admin ? ' (' + b.admin + ')' : '') : ' · creada por ti') + ' · correo: ' + (b.correo ? 'sí' : 'no') + ' · código de recuperación: ' + (b.conRecuperacion ? 'sí' : 'no');
+      caja.appendChild(pw);
       if (b.notas) { var n = document.createElement('p'); n.className = 'nota'; n.style.margin = '2px 0'; n.textContent = b.notas; caja.appendChild(n); }
       var v = document.createElement('div'); v.className = 'dato';
       var inp = document.createElement('input'); inp.type = 'date'; inp.value = b.vence || ''; inp.setAttribute('aria-label', 'Nuevo vencimiento de ' + b.nombre);
@@ -158,19 +214,18 @@
       bv.addEventListener('click', function () {
         llamar('admin_vence', { id: b.id, vence: inp.value }).then(function (d) { if (!d.ok) problema(d.error); else problema(''); return recargar(); }).catch(function () { problema('No se pudo conectar.'); });
       });
-      be.addEventListener('click', function () {
-        var suspender = b.activa;
-        if (suspender && !confirm('¿Suspender «' + b.nombre + '»? El barbero y sus clientes verán «servicio no disponible».')) return;
+      function cambiarEstado() {
         llamar('admin_estado', { id: b.id, activa: !b.activa }).then(function (d) { if (!d.ok) problema(d.error); else problema(''); return recargar(); }).catch(function () { problema('No se pudo conectar.'); });
-      });
-      br.addEventListener('click', function () {
-        if (!confirm('¿Restablecer la clave de «' + b.nombre + '»? La clave actual dejará de servir.')) return;
+      }
+      if (b.activa) conDosPasos(caja, be, '¿Suspender «' + b.nombre + '»? El barbero y sus clientes verán «servicio no disponible».', 'Sí, suspender', cambiarEstado);
+      else be.addEventListener('click', cambiarEstado);
+      conDosPasos(caja, br, '¿Restablecer la clave de «' + b.nombre + '»? La clave actual dejará de servir.', 'Sí, restablecer', function () {
         llamar('admin_reset', { id: b.id }).then(function (d) {
           if (!d.ok) { problema(d.error); return; }
-          problema(''); mostrarEntrega('Clave restablecida: datos para entregar', b.nombre, b.id, d.claveNueva);
+          problema(''); mostrarEntrega('Clave restablecida: datos para entregar', b.nombre, b.id, d.claveNueva, b.whatsapp, true);
         }).catch(function () { problema('No se pudo confirmar. Pulsa «Actualizar lista» e intenta de nuevo.'); });
       });
-      bl.addEventListener('click', function () { mostrarEntrega('Enlaces de ' + b.nombre, b.nombre, b.id, '(la clave no se puede ver; usa «Restablecer clave» si hace falta)'); });
+      bl.addEventListener('click', function () { mostrarEntrega('Enlaces de ' + b.nombre, b.nombre, b.id, '(la clave no se puede ver; usa «Restablecer clave» si hace falta)', '', false); });
       cont.appendChild(caja);
     });
   }

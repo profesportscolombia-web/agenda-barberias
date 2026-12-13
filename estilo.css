@@ -93,3 +93,21 @@ th,td{border-bottom:1px solid var(--borde);padding:6px 4px;text-align:left;verti
 #barraInstalar .fila-instalar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #barraInstalar .fila-instalar button{flex:0 0 auto}
 #avisoSinConexion{margin:0;border-radius:0;text-align:center}
+/* Versión 5: horario, servicios, registro y recuperación */
+.fila.cerrada{background:#0003}
+.fila.cerrada span{opacity:.5}
+.fila.descanso{background:repeating-linear-gradient(135deg,#ffd24d22 0 8px,#ffd24d33 8px 16px)}
+.cita.fuera{border-style:dashed}
+.diaHorario{border-top:1px solid var(--borde);padding:8px 0}
+.diaHorario:first-child{border-top:0}
+.diaHorario .fila2{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.diaHorario .fila2 select{flex:1 1 110px;width:auto}
+.diaHorario .fila2 label{margin:0}
+.servicioItem{border-top:1px solid var(--borde);padding:8px 0}
+.servicioItem:first-child{border-top:0}
+.servicioItem .fila2{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.servicioItem .fila2>*{flex:1 1 110px;width:auto}
+.honeypot{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.codigoGrande{font-family:ui-monospace,Consolas,monospace;font-size:20px;letter-spacing:1px}
+.precio{opacity:.85;font-size:13px}
+.confirma{margin-top:8px}

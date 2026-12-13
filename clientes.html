@@ -28,7 +28,7 @@
     <h2>1. ¿Qué servicio quieres?</h2>
     <div class="opciones" id="servicios"></div>
 
-    <h2>2. ¿Cuánto tiempo?</h2>
+    <h2 id="tituloDuracion">2. ¿Cuánto tiempo?</h2>
     <div class="opciones" id="duraciones"></div>
 
     <h2>3. ¿Qué día?</h2>
@@ -83,6 +83,14 @@
   var idB = codigoRecordado(location.search, 'clientes');
   var cfg = configPorDefecto();
   var estado = { servicio: 'Corte', duracion: 60, hora: null, modo: 'linea', token: 0 };
+  function servicioActual() { return buscarServicio(cfg.servicios, estado.servicio) || cfg.servicios[0]; }
+  function duracionFija() { var sv = servicioActual(); return sv && sv.duracion > 0 ? sv.duracion : 0; }
+  function elegirServicio(nombre) {
+    estado.servicio = nombre; estado.hora = null;
+    var f = duracionFija(); if (f) estado.duracion = f;
+    else if (DURACIONES.indexOf(estado.duracion) < 0) estado.duracion = 60;
+  }
+  function diaDeLaFecha(fecha) { return horarioDia(cfg.horario, fecha); }
   var hayWhatsapp = false;
 
   function problema(t) {
@@ -114,7 +122,14 @@
     });
   }
   function pintarOpcionesTodas() {
-    pintarOpciones($('servicios'), SERVICIOS, function (v) { return v; }, estado.servicio, function (v) { estado.servicio = v; pintarOpcionesTodas(); });
+    pintarOpciones($('servicios'), cfg.servicios.map(function (x) { return x.nombre; }), function (v) {
+      var sv = buscarServicio(cfg.servicios, v), extra = [];
+      if (sv.duracion > 0) extra.push(textoDuracion(sv.duracion));
+      if (sv.precio > 0) extra.push(textoPrecio(sv.precio));
+      return v + (extra.length ? ' · ' + extra.join(' · ') : '');
+    }, estado.servicio, function (v) { elegirServicio(v); pintarOpcionesTodas(); cargarHoras(); });
+    var fija = duracionFija();
+    $('tituloDuracion').classList.toggle('oculto', !!fija); $('duraciones').classList.toggle('oculto', !!fija);
     pintarOpciones($('duraciones'), DURACIONES, textoDuracion, estado.duracion, function (v) { estado.duracion = v; estado.hora = null; pintarOpcionesTodas(); cargarHoras(); });
   }
 
@@ -136,9 +151,10 @@
     if (!fechaValida(fecha) || fecha < hoyISO() || fecha > sumaDiasISO(hoyISO(), MAX_DIAS_CLIENTE)) {
       $('estadoHoras').textContent = 'Elige un día desde hoy hasta dentro de ' + MAX_DIAS_CLIENTE + ' días.'; return;
     }
+    if (!diaDeLaFecha(fecha)) { $('estadoHoras').textContent = 'Ese día la barbería no atiende. Elige otro día.'; pintarHoras([]); return; }
     if (estado.modo === 'whatsapp') {
       $('estadoHoras').textContent = 'Estas son todas las horas posibles. La barbería te confirmará por WhatsApp si está libre.';
-      pintarHoras(horasLibres([], fecha, estado.duracion, null, ahora())); return;
+      pintarHoras(horasLibres([], fecha, estado.duracion, null, ahora(), null, diaDeLaFecha(fecha))); return;
     }
     var mio = ++estado.token;
     $('estadoHoras').textContent = 'Buscando horas libres...';
@@ -154,7 +170,7 @@
           pintarHoras([]); return;
         }
         var citas = d.ocupadas.map(function (o, i) { return { id: 'o' + i, fecha: fecha, inicio: o.inicio, duracion: o.duracion }; });
-        var libres = horasLibres(citas, fecha, estado.duracion, null, ahora());
+        var libres = horasLibres(citas, fecha, estado.duracion, null, ahora(), null, diaDeLaFecha(fecha));
         $('estadoHoras').textContent = libres.length ? 'Toca la hora que prefieras.' : 'Ese día ya no hay horas libres con esta duración. Prueba otro día o menos tiempo.';
         pintarHoras(libres);
       })
@@ -213,7 +229,7 @@
     mostrarError('');
     var c = citaDelFormulario();
     if (estado.hora == null) { mostrarError('Elige una hora.'); return; }
-    var err = validarCita(c, [], hoyISO(), { exigirTelefono: estado.modo === 'linea', maxDias: MAX_DIAS_CLIENTE, ahora: ahora() });
+    var err = validarCita(c, [], hoyISO(), { exigirTelefono: estado.modo === 'linea', maxDias: MAX_DIAS_CLIENTE, ahora: ahora(), horario: cfg.horario, servicios: cfg.servicios, duracionFija: true });
     if (err) { mostrarError(err); return; }
     if (!$('acepto').checked) { mostrarError('Para reservar, marca la autorización del uso de tus datos.'); return; }
     var aviso = parseInt($('aviso').value, 10);
@@ -246,6 +262,7 @@
     $('cargando').classList.add('oculto'); $('formulario').classList.remove('oculto');
     $('fecha').min = hoyISO(); $('fecha').max = sumaDiasISO(hoyISO(), MAX_DIAS_CLIENTE); $('fecha').value = hoyISO();
     try { var g = JSON.parse(localStorage.getItem('filo.cliente') || 'null'); if (g) { $('nombre').value = g.nombre || ''; $('celular').value = g.celular || ''; } } catch (e) { /* nada */ }
+    elegirServicio(cfg.servicios[0].nombre); if (!duracionFija()) estado.duracion = 60;
     pintarOpcionesTodas(); textoModo(); cargarHoras();
   }
 

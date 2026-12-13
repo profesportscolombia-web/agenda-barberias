@@ -12,6 +12,12 @@ var LADO_LOGO = 160;       // píxeles del lado más largo
 var DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
+var MIN_GLOBAL = 5 * 60;   // lo más temprano que una barbería puede abrir (5:00 a. m.)
+var MAX_GLOBAL = 23 * 60;  // lo más tarde que puede cerrar (11:00 p. m.)
+var MAX_SERVICIOS = 12;
+var DURACIONES_SERVICIO = [0, 30, 60, 90];   // 0 = «el cliente elige la duración»
+var PRECIO_MAX = 9999999;
+
 function dos(n) { return (n < 10 ? '0' : '') + n; }
 function aMin(hhmm) { var p = String(hhmm).split(':'); return parseInt(p[0], 10) * 60 + parseInt(p[1], 10); }
 function aHHMM(min) { return dos(Math.floor(min / 60)) + ':' + dos(min % 60); }
@@ -57,9 +63,13 @@ function enlaceWhatsapp(numero, texto) {
 }
 
 // Horas de inicio libres para una fecha y duración.
-function horasLibres(citas, fecha, dur, excluirId, ahora, conservar) {
+// di = horario de ese día (resultado de horarioDia): sin él se usa el de siempre (8:00 a. m. a 8:00 p. m.); null = ese día no se atiende.
+function horasLibres(citas, fecha, dur, excluirId, ahora, conservar, di) {
   var res = [];
-  for (var ini = INICIO; ini + dur <= FIN; ini += PASO) {
+  if (di === null) return res;
+  var a = di ? di.a : INICIO, z = di ? di.z : FIN;
+  for (var ini = a; ini + dur <= z; ini += PASO) {
+    if (di && di.da != null && seCruzan(ini, dur, di.da, di.dz - di.da)) continue;
     if (ahora && fecha === ahora.fecha && ini < ahora.min && !(conservar != null && conservar === ini)) continue;
     var libre = true;
     for (var i = 0; i < citas.length; i++) {
@@ -82,11 +92,23 @@ function validarCita(c, citas, hoy, op) {
   if (c.fecha < hoy) return 'No se pueden crear citas en fechas pasadas.';
   if (op.maxDias && c.fecha > sumaDiasISO(hoy, op.maxDias)) return 'Solo se puede reservar hasta ' + op.maxDias + ' días adelante.';
   if (DURACIONES.indexOf(c.duracion) < 0) return 'La duración no es válida.';
-  if (SERVICIOS.indexOf(c.servicio) < 0) return 'El servicio no es válido.';
+  // op.servicios y op.horario: los de la barbería (si no vienen, los de siempre). op.omitirServicio / op.omitirHorario: para editar citas viejas sin cambiar ese dato.
+  if (!op.omitirServicio) {
+    var sv = buscarServicio(op.servicios || serviciosPorDefecto(), c.servicio);
+    if (!sv) return 'El servicio no es válido.';
+    if (op.duracionFija && sv.duracion > 0 && c.duracion !== sv.duracion) return 'La duración de ese servicio es de ' + sv.duracion + ' minutos.';
+  } else if (!c.servicio) return 'El servicio no es válido.';
   if (typeof c.inicio !== 'string' || !/^\d{2}:\d{2}$/.test(c.inicio)) return 'La hora no es válida.';
   var ini = aMin(c.inicio);
-  if (ini % PASO !== 0 || ini < INICIO) return 'La hora de inicio debe ser cada 30 minutos y desde las 8:00 a. m.';
-  if (ini + c.duracion > FIN) return 'La cita debe terminar a más tardar a las 8:00 p. m.';
+  if (ini % PASO !== 0 || ini < 0) return 'La hora de inicio debe ser cada 30 minutos.';
+  if (ini + c.duracion > 24 * 60) return 'La hora no es válida.';
+  if (!op.omitirHorario) {
+    var di = horarioDia(op.horario || horarioPorDefecto(), c.fecha);
+    if (!di) return 'Ese día la barbería no atiende.';
+    if (ini < di.a) return 'La hora de inicio debe ser desde las ' + hora12(di.a) + '.';
+    if (ini + c.duracion > di.z) return 'La cita debe terminar a más tardar a las ' + hora12(di.z) + '.';
+    if (di.da != null && seCruzan(ini, c.duracion, di.da, di.dz - di.da)) return 'Esa hora cae en el descanso de la barbería.';
+  }
   if (op.ahora && c.fecha === op.ahora.fecha && ini < op.ahora.min) return 'Esa hora ya pasó. Elige una hora más tarde.';
   var tel = c.telefono == null ? '' : String(c.telefono).trim();
   if (tel === '' && op.exigirTelefono) return 'Escribe tu número de celular.';
@@ -117,8 +139,10 @@ function aCSV(citas) {
 }
 
 // Limpia una lista de citas (copia JSON o respuesta del servidor). Devuelve {ok, citas, error}
-function limpiarCitas(lista) {
+// op.flexible = true: acepta cualquier servicio y hora (las citas viejas pueden quedar fuera del horario o con un servicio que ya no existe).
+function limpiarCitas(lista, op) {
   var limpias = [];
+  var opVal = (op && op.flexible) ? { omitirServicio: true, omitirHorario: true } : null;
   for (var i = 0; i < lista.length; i++) {
     var c = lista[i];
     if (!c || typeof c.nombre !== 'string' || typeof c.fecha !== 'string' || typeof c.inicio !== 'string')
@@ -126,24 +150,24 @@ function limpiarCitas(lista) {
     var rec = Number(c.recordar) || 0;
     var n = {
       id: String(c.id || ('r' + i + Date.now())), nombre: c.nombre.trim().slice(0, 60), fecha: c.fecha, inicio: c.inicio,
-      duracion: Number(c.duracion), servicio: c.servicio,
+      duracion: Number(c.duracion), servicio: typeof c.servicio === 'string' ? c.servicio.slice(0, 30) : c.servicio,
       telefono: c.telefono ? String(c.telefono).slice(0, 20) : '',
       origen: c.origen === 'cliente' ? 'cliente' : 'barbero',
       recordar: RECORDATORIOS.indexOf(rec) >= 0 ? rec : 0,
       recordarCliente: RECORDATORIOS.indexOf(Number(c.recordarCliente)) >= 0 ? Number(c.recordarCliente) : 0
     };
-    var err = validarCita(n, limpias, '0000-00-00');
+    var err = validarCita(n, limpias, '0000-00-00', opVal);
     if (err) return { ok: false, error: 'La cita número ' + (i + 1) + ': ' + err };
     limpias.push(n);
   }
   return { ok: true, citas: limpias };
 }
 // Revisa una copia JSON; devuelve {ok, citas, error}
-function leerCopia(texto) {
+function leerCopia(texto, op) {
   var d;
   try { d = JSON.parse(texto); } catch (e) { return { ok: false, error: 'El archivo no es una copia válida.' }; }
   if (!d || d.app !== 'agenda-barberia' || !Array.isArray(d.citas)) return { ok: false, error: 'Este archivo no es una copia de esta agenda.' };
-  return limpiarCitas(d.citas);
+  return limpiarCitas(d.citas, op);
 }
 
 /* ---------- Recordatorios ---------- */
@@ -237,7 +261,7 @@ function derivarTema(cfg) {
 }
 function configPorDefecto() {
   return { nombre: 'Mi Barbería', logo: '', principal: COLORES_DEFECTO.principal, acento: COLORES_DEFECTO.acento, fondo: COLORES_DEFECTO.fondo,
-    whatsapp: '', recordarDefecto: 15 };
+    whatsapp: '', recordarDefecto: 15, horario: horarioPorDefecto(), servicios: serviciosPorDefecto() };
 }
 // Un logo sirve si es un data URL PNG/JPEG de máximo MAX_LOGO caracteres.
 function logoValido(s) {
@@ -252,8 +276,128 @@ function limpiarConfig(o) {
   ['principal', 'acento', 'fondo'].forEach(function (k) { if (hexValido(o[k])) d[k] = o[k].toLowerCase(); });
   if (typeof o.whatsapp === 'string' || typeof o.whatsapp === 'number') d.whatsapp = normalizarWhatsapp(o.whatsapp);
   if (RECORDATORIOS.indexOf(Number(o.recordarDefecto)) >= 0) d.recordarDefecto = Number(o.recordarDefecto);
+  if (o.horario !== undefined && validarHorario(o.horario) === '') d.horario = limpiarHorario(o.horario);
+  if (o.servicios !== undefined && validarServicios(o.servicios) === '') d.servicios = limpiarServicios(o.servicios);
   return d;
 }
+
+/* ---------- Horario y servicios de cada barbería ---------- */
+// Horario: lista de 7 días (0 = domingo ... 6 = sábado). Cada día es null (no atiende) o {a, z, da, dz}: apertura, cierre y descanso (da a dz, '' si no hay).
+function horarioPorDefecto() {
+  var d = [];
+  for (var i = 0; i < 7; i++) d.push({ a: aHHMM(INICIO), z: aHHMM(FIN), da: '', dz: '' });
+  return d;
+}
+function horaSimple(s) {
+  if (typeof s !== 'string' || !/^\d{2}:\d{2}$/.test(s)) return -1;
+  var m = aMin(s);
+  return (m % PASO === 0 && m >= MIN_GLOBAL && m <= MAX_GLOBAL) ? m : -1;
+}
+// Devuelve texto de error o '' si el horario está bien. El servidor vuelve a revisar todo.
+function validarHorario(h) {
+  if (!Array.isArray(h) || h.length !== 7) return 'El horario debe tener los 7 días de la semana.';
+  var abiertos = 0;
+  for (var i = 0; i < 7; i++) {
+    var d = h[i], n = DIAS_SEMANA[i];
+    if (d === null || d === undefined || d === false) continue;
+    if (typeof d !== 'object') return 'El horario del ' + n + ' no es válido.';
+    var a = horaSimple(String(d.a == null ? '' : d.a)), z = horaSimple(String(d.z == null ? '' : d.z));
+    if (a < 0 || z < 0) return 'Las horas del ' + n + ' no son válidas: van cada 30 minutos, entre las 5:00 a. m. y las 11:00 p. m.';
+    if (a >= z) return 'El ' + n + ' debe cerrar después de la hora de apertura.';
+    var da = String(d.da == null ? '' : d.da), dz = String(d.dz == null ? '' : d.dz);
+    if (da !== '' || dz !== '') {
+      var x = horaSimple(da), y = horaSimple(dz);
+      if (x < 0 || y < 0) return 'Las horas del descanso del ' + n + ' no son válidas.';
+      if (x >= y) return 'El descanso del ' + n + ' debe terminar después de empezar.';
+      if (x < a || y > z) return 'El descanso del ' + n + ' debe quedar dentro del horario de ese día.';
+    }
+    abiertos++;
+  }
+  return abiertos ? '' : 'La barbería debe atender al menos un día de la semana.';
+}
+function limpiarHorario(h) {
+  if (validarHorario(h) !== '') return horarioPorDefecto();
+  return h.map(function (d) {
+    if (!d) return null;
+    var con = d.da && d.dz;
+    return { a: d.a, z: d.z, da: con ? d.da : '', dz: con ? d.dz : '' };
+  });
+}
+// Horario de una fecha en minutos: null si ese día no se atiende; si no, {a, z, da, dz} (da y dz son null si no hay descanso).
+function horarioDia(horario, fecha) {
+  var d = (horario || horarioPorDefecto())[diaSemanaISO(fecha)];
+  if (!d) return null;
+  return { a: aMin(d.a), z: aMin(d.z), da: d.da ? aMin(d.da) : null, dz: d.dz ? aMin(d.dz) : null };
+}
+// Desde la apertura más temprana hasta el cierre más tarde de los días que se atiende.
+function limitesHorario(horario) {
+  var min = null, max = null;
+  (horario || horarioPorDefecto()).forEach(function (d) {
+    if (!d) return;
+    var a = aMin(d.a), z = aMin(d.z);
+    if (min === null || a < min) min = a;
+    if (max === null || z > max) max = z;
+  });
+  return { min: min === null ? INICIO : min, max: max === null ? FIN : max };
+}
+// ¿Una cita que ya existe quedó fuera del horario actual (día cerrado, fuera de horas o dentro del descanso)?
+function citaFueraDeHorario(c, horario) {
+  var di = horarioDia(horario, c.fecha);
+  if (!di) return true;
+  var ini = aMin(c.inicio);
+  if (ini < di.a || ini + c.duracion > di.z) return true;
+  return di.da != null && seCruzan(ini, c.duracion, di.da, di.dz - di.da);
+}
+function textoHorarioDia(d) {
+  if (!d) return 'No atiende';
+  return hora12(aMin(d.a)) + ' a ' + hora12(aMin(d.z)) + (d.da && d.dz ? ' (descanso ' + hora12(aMin(d.da)) + ' a ' + hora12(aMin(d.dz)) + ')' : '');
+}
+// Servicios: lista de {nombre, duracion (0 = el cliente elige; 30, 60 o 90), precio (0 = no se muestra)}.
+function serviciosPorDefecto() { return SERVICIOS.map(function (n) { return { nombre: n, duracion: 0, precio: 0 }; }); }
+function validarServicios(l) {
+  if (!Array.isArray(l) || l.length < 1) return 'Debe haber al menos un servicio.';
+  if (l.length > MAX_SERVICIOS) return 'Máximo ' + MAX_SERVICIOS + ' servicios.';
+  var vistos = {};
+  for (var i = 0; i < l.length; i++) {
+    var s = l[i];
+    if (!s || typeof s !== 'object') return 'El servicio ' + (i + 1) + ' no es válido.';
+    var nombre = String(s.nombre == null ? '' : s.nombre).replace(/[\r\n\t]+/g, ' ').replace(/^[=+\-@\s]+/, '').trim().slice(0, 30);
+    if (!nombre) return 'El servicio ' + (i + 1) + ' necesita un nombre.';
+    if (vistos[nombre.toLowerCase()]) return 'El servicio «' + nombre + '» está repetido.';
+    vistos[nombre.toLowerCase()] = true;
+    var dur = Number(s.duracion == null || s.duracion === '' ? 0 : s.duracion);
+    if (DURACIONES_SERVICIO.indexOf(dur) < 0) return 'La duración de «' + nombre + '» debe ser 30, 60 o 90 minutos.';
+    if (s.precio !== undefined && s.precio !== null && String(s.precio).trim() !== '') {
+      var ptxt = String(s.precio).replace(/[\s.$,]/g, '');
+      if (!/^\d{1,7}$/.test(ptxt)) return 'El precio de «' + nombre + '» no es válido (solo números).';
+    }
+  }
+  return '';
+}
+function limpiarServicios(l) {
+  if (validarServicios(l) !== '') return serviciosPorDefecto();
+  return l.map(function (s) {
+    var nombre = String(s.nombre).replace(/[\r\n\t]+/g, ' ').replace(/^[=+\-@\s]+/, '').trim().slice(0, 30);
+    var ptxt = (s.precio === undefined || s.precio === null) ? '' : String(s.precio).replace(/[\s.$,]/g, '');
+    return { nombre: nombre, duracion: Number(s.duracion == null || s.duracion === '' ? 0 : s.duracion), precio: ptxt === '' ? 0 : parseInt(ptxt, 10) };
+  });
+}
+function buscarServicio(servicios, nombre) {
+  for (var i = 0; i < servicios.length; i++) if (servicios[i].nombre === nombre) return servicios[i];
+  return null;
+}
+function textoPrecio(n) { return n > 0 ? '$' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : ''; }
+// Enlace de WhatsApp para pedir ayuda al proveedor cuando se olvidó la clave. Devuelve '' si el número del proveedor no está puesto.
+function enlaceRecuperacionWhatsapp(numeroProveedor, nombreBarberia, id, whatsappRegistrado) {
+  var texto = 'Hola, olvidé la clave de mi barbería ' + nombreBarberia + ' (código ' + id + '). Mi WhatsApp registrado es ' + whatsappRegistrado + '.';
+  return enlaceWhatsapp(numeroProveedor, texto);
+}
+// Enlace para que el proveedor mande la clave nueva a la barbería (lo envía él a mano).
+function enlaceClaveNuevaWhatsapp(numeroBarberia, nombreBarberia, id, claveNueva, base) {
+  var texto = 'Hola, esta es la clave nueva de tu agenda de ' + nombreBarberia + ': ' + claveNueva + '\nEntra aquí: ' + base + 'barbero.html?b=' + id + '\nCámbiala cuando entres (Configuración).';
+  return enlaceWhatsapp(numeroBarberia, texto);
+}
+function correoValido(t) { t = String(t == null ? '' : t); return t.length <= 80 && /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(t); }
 
 /* ---------- Bloqueos: días y horas en que la barbera NO trabaja ---------- */
 // Tipos: 'dia' (un día completo), 'rango' (unas horas de un día) y 'semanal' (días de la semana que se repiten,
@@ -265,13 +409,16 @@ function diaSemanaISO(iso) {
   var p = iso.split('-').map(Number);
   return new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay();
 }
-function horasBloqueoValidas(ini, fin) {
+// lim = {min, max} en minutos (por defecto el horario de siempre: 8:00 a. m. a 8:00 p. m.)
+function horasBloqueoValidas(ini, fin, lim) {
   if (!/^\d{2}:\d{2}$/.test(String(ini)) || !/^\d{2}:\d{2}$/.test(String(fin))) return false;
+  lim = lim || { min: INICIO, max: FIN };
   var a = aMin(ini), z = aMin(fin);
-  return a % PASO === 0 && z % PASO === 0 && a >= INICIO && z <= FIN && a < z;
+  return a % PASO === 0 && z % PASO === 0 && a >= lim.min && z <= lim.max && a < z;
 }
 // Devuelve texto de error o '' si el bloqueo está bien.
-function validarBloqueo(b, hoy) {
+function validarBloqueo(b, hoy, lim) {
+  lim = lim || { min: INICIO, max: FIN };
   if (!b || TIPOS_BLOQUEO.indexOf(b.tipo) < 0) return 'Elige qué quieres bloquear.';
   if (b.tipo !== 'semanal') {
     if (!fechaValida(b.fecha)) return 'La fecha no es válida.';
@@ -282,17 +429,19 @@ function validarBloqueo(b, hoy) {
     for (var i = 0; i < b.dias.length; i++) if (!/^[0-6]$/.test(String(b.dias[i]))) return 'Alguno de los días de la semana no es válido.';
   }
   var conHoras = b.tipo === 'rango' || (b.tipo === 'semanal' && ((b.inicio || '') !== '' || (b.fin || '') !== ''));
-  if (conHoras && !horasBloqueoValidas(b.inicio || '', b.fin || '')) return 'Las horas no son válidas: van cada 30 minutos, entre las 8:00 a. m. y las 8:00 p. m., y la hora final debe ser después de la inicial.';
+  if (conHoras && !horasBloqueoValidas(b.inicio || '', b.fin || '', lim)) return 'Las horas no son válidas: van cada 30 minutos, entre las ' + hora12(lim.min) + ' y las ' + hora12(lim.max) + ', y la hora final debe ser después de la inicial.';
   return '';       // el motivo se recorta a 40 letras en el servidor y en la pantalla (maxlength)
 }
 // Franjas bloqueadas de una fecha: [{inicio, fin, motivo}] en minutos desde medianoche.
-function intervalosBloqueo(bloqueos, fecha) {
+// di = horario de ese día: «todo el día» va de su apertura a su cierre (por defecto 8:00 a. m. a 8:00 p. m.).
+function intervalosBloqueo(bloqueos, fecha, di) {
   var dow = diaSemanaISO(fecha), res = [];
+  var ba = di ? di.a : INICIO, bz = di ? di.z : FIN;
   (bloqueos || []).forEach(function (b) {
     var aplica = b.tipo === 'semanal' ? (b.dias || []).indexOf(dow) >= 0 : b.fecha === fecha;
     if (!aplica) return;
     var todo = b.tipo === 'dia' || (b.tipo === 'semanal' && !b.inicio);
-    res.push({ inicio: todo ? INICIO : aMin(b.inicio), fin: todo ? FIN : aMin(b.fin), motivo: b.motivo || '' });
+    res.push({ inicio: todo ? ba : aMin(b.inicio), fin: todo ? bz : aMin(b.fin), motivo: b.motivo || '' });
   });
   return res;
 }
@@ -303,13 +452,14 @@ function cruzaBloqueo(intervalos, ini, dur) {
   }
   return null;
 }
-function diaCubierto(intervalos) {
-  var orden = intervalos.slice().sort(function (a, b) { return a.inicio - b.inicio; }), corte = INICIO;
+function diaCubierto(intervalos, di) {
+  var a = di ? di.a : INICIO, z = di ? di.z : FIN;
+  var orden = intervalos.slice().sort(function (x, y) { return x.inicio - y.inicio; }), corte = a;
   for (var i = 0; i < orden.length; i++) {
     if (orden[i].inicio > corte) return false;
     if (orden[i].fin > corte) corte = orden[i].fin;
   }
-  return corte >= FIN;
+  return corte >= z;
 }
 function textoBloqueo(b) {
   var cuando;
@@ -331,7 +481,7 @@ function limpiarBloqueos(lista) {
       motivo: typeof b.motivo === 'string' ? b.motivo.slice(0, 40) : '' };
     if (n.tipo !== 'semanal' && !fechaValida(n.fecha)) return;
     if (n.tipo === 'semanal' && !n.dias.length) return;
-    if ((n.tipo === 'rango' || n.inicio || n.fin) && !horasBloqueoValidas(n.inicio, n.fin)) return;
+    if ((n.tipo === 'rango' || n.inicio || n.fin) && !horasBloqueoValidas(n.inicio, n.fin, { min: MIN_GLOBAL, max: MAX_GLOBAL })) return;
     res.push(n);
   });
   return res;

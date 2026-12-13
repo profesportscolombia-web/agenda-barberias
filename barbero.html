@@ -34,6 +34,60 @@
       <label class="casilla"><input type="checkbox" id="recordarClave"> Recordar la clave en este aparato (solo en tu celular o computador personal)</label>
       <div class="error" id="errorLogin" role="alert"></div>
       <button class="principal ancho" id="entrar">Entrar</button>
+      <p class="nota"><a href="#" id="olvide">Olvidé mi clave</a></p>
+    </div>
+  </section>
+
+  <!-- ===== Olvidé mi clave ===== -->
+  <section id="vistaRecuperar" class="oculto">
+    <div class="caja">
+      <h2>Olvidé mi clave</h2>
+      <p class="nota" style="margin-top:0" id="rNombre">Escoge una forma de recuperar tu clave.</p>
+      <div class="botones" id="rOpciones">
+        <button id="rBtnCorreo" type="button" class="oculto">1. Por correo</button>
+        <button id="rBtnWhatsapp" type="button">2. Por WhatsApp</button>
+        <button id="rBtnCodigo" type="button">3. Con mi código de recuperación</button>
+      </div>
+      <div class="error" id="rError" role="alert"></div>
+
+      <div id="rPanelCorreo" class="oculto">
+        <h2>Por correo</h2>
+        <p class="nota" style="margin-top:0">Te enviamos un código de 6 números al correo que registraste. Vale 15 minutos.</p>
+        <button id="rEnviarCorreo" type="button" class="ancho">Enviarme el código</button>
+        <p class="nota" id="rMensajeCorreo"></p>
+        <label for="rCodigoCorreo">Código de 6 números</label>
+        <input id="rCodigoCorreo" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+        <label for="rNuevaCorreo">Clave nueva (mínimo 8 caracteres)</label>
+        <input id="rNuevaCorreo" type="password" autocomplete="new-password" maxlength="80">
+        <button id="rCambiarCorreo" type="button" class="principal ancho">Cambiar mi clave</button>
+      </div>
+
+      <div id="rPanelWhatsapp" class="oculto">
+        <h2>Por WhatsApp</h2>
+        <p class="nota" style="margin-top:0" id="rTextoWhatsapp">Le escribes a quien te dio el servicio y te crea una clave nueva.</p>
+        <a id="rEnlaceWhatsapp" href="#" target="_blank" rel="noopener"><button type="button" class="wa">Escribir al proveedor por WhatsApp</button></a>
+      </div>
+
+      <div id="rPanelCodigo" class="oculto">
+        <h2>Con mi código de recuperación</h2>
+        <p class="nota" style="margin-top:0">Es el código que te mostramos cuando creaste tu barbería (o el último que generaste en Configuración).</p>
+        <label for="rCodigoRec">Código de recuperación</label>
+        <input id="rCodigoRec" maxlength="20" autocomplete="off" autocapitalize="none" placeholder="xxxx-xxxx-xxxx">
+        <label for="rNuevaRec">Clave nueva (mínimo 8 caracteres)</label>
+        <input id="rNuevaRec" type="password" autocomplete="new-password" maxlength="80">
+        <button id="rCambiarRec" type="button" class="principal ancho">Cambiar mi clave</button>
+      </div>
+
+      <div id="rListo" class="oculto">
+        <div class="aviso" id="rListoTexto">Listo, tu clave cambió.</div>
+        <div id="rCodigoNuevoCaja" class="oculto">
+          <p>Este es tu <b>nuevo código de recuperación</b>. El anterior ya no sirve. Guárdalo en un lugar seguro: se muestra UNA sola vez.</p>
+          <div class="dato"><input id="rCodigoNuevo" readonly class="codigoGrande" aria-label="Nuevo código de recuperación"><button id="rCopiarCodigo" type="button">Copiar</button></div>
+        </div>
+        <button id="rIrEntrar" type="button" class="principal ancho">Ir a entrar</button>
+      </div>
+
+      <button id="rVolver" type="button" class="ancho">Volver</button>
     </div>
   </section>
 
@@ -151,7 +205,22 @@
         <p class="nota" id="estadoNotif"></p>
       </div>
 
+      <div class="caja">
+        <h2>Horario de atención</h2>
+        <p class="nota" style="margin-top:0">Marca los días que atiendes y a qué hora abres y cierras (de 5:00 a. m. a 11:00 p. m., cada 30 minutos). Si paras un rato, agrega el descanso. Tus clientes solo podrán reservar dentro de este horario.</p>
+        <div id="horarioEditor"></div>
+        <div class="botones"><button id="horarioCopiarLunes" type="button">Copiar el horario del lunes a los demás días abiertos</button></div>
+      </div>
+
+      <div class="caja">
+        <h2>Servicios</h2>
+        <p class="nota" style="margin-top:0">Los que ofreces (de 1 a 12). La duración: «El cliente elige» o una fija de 30, 60 o 90 minutos. El precio es opcional; si lo escribes, tus clientes lo ven.</p>
+        <div id="serviciosEditor"></div>
+        <div class="botones"><button id="servicioAgregar" type="button">+ Agregar servicio</button></div>
+      </div>
+
       <div class="error" id="errorConfig" role="alert"></div>
+      <div id="avisoCitasFuera" class="aviso oculto"></div>
       <div class="botones">
         <button class="principal" id="guardarConfig">Guardar configuración</button>
       </div>
@@ -160,6 +229,23 @@
         <h2>Enlace para tus clientes</h2>
         <p class="nota" style="margin-top:0">Compártelo por WhatsApp, Instagram o en un cartel con código QR. Cuando cambies logo o colores, el enlace NO cambia.</p>
         <div class="dato"><input id="enlaceClientes" readonly aria-label="Enlace de clientes"><button id="copiarEnlace" type="button">Copiar</button></div>
+      </div>
+
+      <div class="caja">
+        <h2>Si olvido mi clave</h2>
+        <p class="nota" style="margin-top:0">Deja listas dos formas de recuperarla sin depender de nadie. Las dos son opcionales.</p>
+        <label for="cCorreo">Correo de recuperación (opcional)</label>
+        <input id="cCorreo" type="email" inputmode="email" maxlength="80" autocomplete="email" placeholder="Ejemplo inventado: tubarberia@correo.com">
+        <div class="botones"><button id="guardarCorreo" type="button">Guardar correo</button></div>
+        <div class="error" id="errorCorreo" role="alert"></div>
+        <p class="nota" id="estadoRecup"></p>
+        <div class="botones"><button id="nuevoCodigo" type="button">Crear un código de recuperación nuevo</button></div>
+        <p class="nota">Al crear uno nuevo, el anterior deja de servir. El código se muestra una sola vez: anótalo.</p>
+        <div id="codigoNuevoCaja" class="aviso oculto">
+          <p style="margin:0 0 6px">Tu código de recuperación (guárdalo ahora, no se vuelve a mostrar):</p>
+          <div class="dato"><input id="codigoNuevo" readonly class="codigoGrande" aria-label="Código de recuperación nuevo"><button id="copiarCodigoNuevo" type="button">Copiar</button></div>
+          <div class="botones"><button id="ocultarCodigoNuevo" type="button">Ya lo guardé: ocultar</button></div>
+        </div>
       </div>
 
       <div class="caja">
@@ -237,11 +323,13 @@
   var ultimaAct = null, errorLinea = '';
   var avisadas = {};
   var borrador = { logo: '' };
+  var correoActual = '', conRecup = false;
+  var horEd = horarioPorDefecto(), svEd = serviciosPorDefecto();   // lo que se está editando en Configuración
   var timerAct = null, timerRec = null;
   try { avisadas = JSON.parse(sessionStorage.getItem('avisadas') || '{}'); } catch (e) { avisadas = {}; }
 
   function problema(t) {
-    $('vistaLogin').classList.add('oculto'); $('app').classList.add('oculto');
+    $('vistaLogin').classList.add('oculto'); $('app').classList.add('oculto'); $('vistaRecuperar').classList.add('oculto');
     $('problema').textContent = t; $('problema').classList.remove('oculto');
   }
   function avisar(t) {
@@ -272,12 +360,16 @@
     document.title = 'Agenda - ' + cfg.nombre;
     if (cfg.logo) { $('logo').src = cfg.logo; $('logo').classList.remove('oculto'); } else { $('logo').classList.add('oculto'); }
   }
-  function colorServicio(s) { return s === 'Corte' ? cfg.principal : s === 'Barba' ? cfg.acento : '#ff7a66'; }
+  function colorServicio(s) {
+    var i = -1;
+    cfg.servicios.forEach(function (x, k) { if (x.nombre === s) i = k; });
+    return i === 0 ? cfg.principal : i === 1 ? cfg.acento : '#ff7a66';
+  }
 
   /* ---- Sesión ---- */
   function olvidarClave() { clave = ''; try { localStorage.removeItem(K_CLAVE); } catch (e) { /* nada */ } }
   function mostrarLogin(msg) {
-    $('app').classList.add('oculto'); $('problema').classList.add('oculto'); $('vistaLogin').classList.remove('oculto');
+    $('app').classList.add('oculto'); $('problema').classList.add('oculto'); $('vistaRecuperar').classList.add('oculto'); $('vistaLogin').classList.remove('oculto');
     $('errorLogin').textContent = msg || ''; $('clave').value = ''; $('estado').textContent = '';
   }
   function detenerTemporizadores() { clearInterval(timerAct); clearInterval(timerRec); timerAct = timerRec = null; }
@@ -291,7 +383,7 @@
         if (d.codigo === 'clave' && silencioso) { olvidarClave(); mostrarLogin(''); return; }
         clave = ''; $('errorLogin').textContent = d.error || 'No se pudo entrar.'; if (silencioso) mostrarLogin(d.error); return;
       }
-      cfg = limpiarConfig(d.config);
+      cfg = limpiarConfig(d.config); correoActual = typeof d.correo === 'string' ? d.correo : ''; conRecup = !!d.conRecuperacion;
       try { if (recordar) localStorage.setItem(K_CLAVE, clave); else localStorage.removeItem(K_CLAVE); } catch (e) { /* nada */ }
       $('vistaLogin').classList.add('oculto'); $('problema').classList.add('oculto'); $('app').classList.remove('oculto');
       aplicarTema(); dibujar();
@@ -374,24 +466,41 @@
     $('titulo').textContent = fechaTexto(diaActual);
     $('irfecha').value = diaActual;
     var ag = $('agenda'); ag.innerHTML = '';
-    var bloqDia = intervalosBloqueo(bloqueos, diaActual);
-    for (var m = INICIO; m < FIN; m += PASO) {
+    // El horario de la barbería manda: la agenda va de la apertura más temprana al cierre más tarde de la semana.
+    // Las horas fuera del horario de ESE día salen apagadas, y el descanso se marca.
+    var di = horarioDia(cfg.horario, diaActual);
+    var bloqDia = intervalosBloqueo(bloqueos, diaActual, di || undefined);
+    var lim = limitesHorario(cfg.horario), desde = lim.min, hasta = lim.max;
+    var delDia = citas.filter(function (c) { return c.fecha === diaActual; });
+    delDia.forEach(function (c) {   // una cita vieja que quedó fuera del horario no se esconde
+      var i0 = aMin(c.inicio), i1 = i0 + c.duracion;
+      if (i0 < desde) desde = Math.floor(i0 / PASO) * PASO;
+      if (i1 > hasta) hasta = Math.ceil(i1 / PASO) * PASO;
+    });
+    for (var m = desde; m < hasta; m += PASO) {
       (function (m) {
         var f = document.createElement('div');
         var bl = cruzaBloqueo(bloqDia, m, PASO);
-        f.className = 'fila' + (m % 60 === 0 ? ' hora' : '') + (bl ? ' bloqueada' : '');
+        var cerrada = !di || m < di.a || m >= di.z;
+        var enDescanso = !cerrada && di.da != null && m >= di.da && m < di.dz;
+        f.className = 'fila' + (m % 60 === 0 ? ' hora' : '') + (bl ? ' bloqueada' : '') + (cerrada ? ' cerrada' : '') + (enDescanso ? ' descanso' : '');
         var s = document.createElement('span'); s.textContent = hora12(m); f.appendChild(s);
+        if (cerrada && !bl) { var ec = document.createElement('em'); ec.className = 'bloq'; ec.textContent = di ? 'Fuera de horario' : 'No atiendes este día'; f.appendChild(ec); }
+        if (enDescanso && !bl) { var ed = document.createElement('em'); ed.className = 'bloq'; ed.textContent = 'Descanso'; f.appendChild(ed); }
         if (bl) { var e = document.createElement('em'); e.className = 'bloq'; e.textContent = 'Bloqueado' + (bl.motivo ? ' · ' + bl.motivo : ''); f.appendChild(e); }
-        f.addEventListener('click', function () { abrir(null, m); });
+        f.addEventListener('click', function () {
+          if (cerrada) { avisar(di ? 'Esa hora está fuera de tu horario. Puedes cambiarlo en Configuración.' : 'Ese día no atiendes. Puedes cambiar tu horario en Configuración.'); return; }
+          abrir(null, m);
+        });
         ag.appendChild(f);
       })(m);
     }
     var cont = document.createElement('div'); cont.className = 'citas';
-    citas.filter(function (c) { return c.fecha === diaActual; }).forEach(function (c) {
+    delDia.forEach(function (c) {
       var ini = aMin(c.inicio), col = colorServicio(c.servicio);
       var d = document.createElement('div');
-      d.className = 'cita';
-      d.style.top = ((ini - INICIO) / PASO * ALTO + 1) + 'px';
+      d.className = 'cita' + (citaFueraDeHorario(c, cfg.horario) ? ' fuera' : '');
+      d.style.top = ((ini - desde) / PASO * ALTO + 1) + 'px';
       d.style.height = (c.duracion / PASO * ALTO - 2) + 'px';
       d.style.borderColor = col; d.style.background = hexConAlfa(col, 0.28);
       d.addEventListener('click', function (e) { e.stopPropagation(); verDetalle(c.id); });
@@ -453,10 +562,15 @@
       var o = document.createElement('option'); o.textContent = 'Elige una fecha de hoy en adelante'; sel.appendChild(o); return;
     }
     var conservar = (citaOriginal && citaOriginal.fecha === fecha) ? aMin(citaOriginal.inicio) : null;
-    var libres = horasLibres(citas, fecha, dur, editando, ahora(), conservar);
+    var di = horarioDia(cfg.horario, fecha);   // null = ese día la barbería no atiende
+    var libres = horasLibres(citas, fecha, dur, editando, ahora(), conservar, di);
+    // Una cita vieja que quedó fuera del horario nuevo se puede seguir editando (por ejemplo para corregir el nombre) sin moverla.
+    if (citaOriginal && conservar !== null && dur === citaOriginal.duracion && libres.indexOf(conservar) < 0 && citaFueraDeHorario(citaOriginal, cfg.horario)) {
+      libres.push(conservar); libres.sort(function (x, y) { return x - y; });
+    }
     sel.disabled = libres.length === 0;
-    if (!libres.length) { var o2 = document.createElement('option'); o2.textContent = 'No hay horas libres con esta duración'; sel.appendChild(o2); return; }
-    var bloqFecha = intervalosBloqueo(bloqueos, fecha);
+    if (!libres.length) { var o2 = document.createElement('option'); o2.textContent = di ? 'No hay horas libres con esta duración' : 'Ese día no atiendes (cambia tu horario en Configuración)'; sel.appendChild(o2); return; }
+    var bloqFecha = intervalosBloqueo(bloqueos, fecha, di || undefined);
     libres.forEach(function (m) {
       var o = document.createElement('option'); o.value = aHHMM(m);
       o.textContent = hora12(m) + ' a ' + hora12(m + dur) + (cruzaBloqueo(bloqFecha, m, dur) ? ' (bloqueada)' : '');
@@ -464,6 +578,22 @@
       sel.appendChild(o);
     });
   }
+  // Los servicios de la barbería (con precio si lo tiene). Una cita vieja con un servicio que ya no existe lo conserva.
+  function llenarServicios(actual) {
+    var sel = $('servicio'); sel.innerHTML = '';
+    var lista = cfg.servicios.slice();
+    if (actual && !buscarServicio(lista, actual)) lista.push({ nombre: actual, duracion: 0, precio: 0 });
+    lista.forEach(function (s) {
+      var o = document.createElement('option'); o.value = s.nombre;
+      o.textContent = s.nombre + (s.duracion ? ' · ' + s.duracion + ' min' : '') + (s.precio ? ' · ' + textoPrecio(s.precio) : '');
+      sel.appendChild(o);
+    });
+    if (actual) sel.value = actual;
+  }
+  $('servicio').addEventListener('change', function () {
+    var sv = buscarServicio(cfg.servicios, this.value);
+    if (sv && sv.duracion) { $('duracion').value = String(sv.duracion); llenarHoras($('hora').value ? aMin($('hora').value) : null); }
+  });
   function abrir(id, minInicio) {
     editando = id; citaOriginal = null; $('error').textContent = '';
     var c = id ? citaPorId(id) : null;
@@ -474,7 +604,8 @@
     $('fecha').value = c ? c.fecha : (diaActual < hoyISO() ? hoyISO() : diaActual);
     $('fecha').min = hoyISO();
     $('duracion').value = c ? String(c.duracion) : '60';
-    $('servicio').value = c ? c.servicio : 'Corte';
+    llenarServicios(c ? c.servicio : null);
+    if (!c) { var sv0 = buscarServicio(cfg.servicios, $('servicio').value); if (sv0 && sv0.duracion) $('duracion').value = String(sv0.duracion); }
     $('recordar').value = c ? String(c.recordar || 0) : '0';
     var sel = c ? aMin(c.inicio) : (minInicio !== undefined ? minInicio : null);
     llenarHoras(sel);
@@ -494,7 +625,9 @@
       origen: citaOriginal ? citaOriginal.origen : 'barbero', recordarCliente: citaOriginal ? citaOriginal.recordarCliente : 0
     };
     var mismaFecha = citaOriginal && citaOriginal.fecha === c.fecha;
-    var err = validarCita(c, citas, mismaFecha ? '0000-00-00' : hoyISO());
+    var igualSitio = citaOriginal && citaOriginal.fecha === c.fecha && citaOriginal.inicio === c.inicio && citaOriginal.duracion === c.duracion;
+    var err = validarCita(c, citas, mismaFecha ? '0000-00-00' : hoyISO(), { horario: cfg.horario, servicios: cfg.servicios,
+      omitirHorario: !!igualSitio, omitirServicio: !!(citaOriginal && citaOriginal.servicio === c.servicio) });
     if (err) { $('error').textContent = err; return; }
     var b = $('guardar'); b.disabled = true;
     llamar(editando ? 'editar' : 'crear', { cita: c }).then(function (d) {
@@ -530,11 +663,12 @@
   /* ---- Bloqueos: días y horas en que NO trabajas ---- */
   function llenarHorasBloqueo() {
     var d = $('bDesde'), h = $('bHasta'); d.innerHTML = ''; h.innerHTML = '';
-    for (var m = INICIO; m <= FIN; m += PASO) {
-      if (m < FIN) { var o = document.createElement('option'); o.value = aHHMM(m); o.textContent = hora12(m); d.appendChild(o); }
-      if (m > INICIO) { var o2 = document.createElement('option'); o2.value = aHHMM(m); o2.textContent = hora12(m); h.appendChild(o2); }
+    var lim = limitesHorario(cfg.horario);   // el servidor solo deja bloquear dentro del horario de la barbería
+    for (var m = lim.min; m <= lim.max; m += PASO) {
+      if (m < lim.max) { var o = document.createElement('option'); o.value = aHHMM(m); o.textContent = hora12(m); d.appendChild(o); }
+      if (m > lim.min) { var o2 = document.createElement('option'); o2.value = aHHMM(m); o2.textContent = hora12(m); h.appendChild(o2); }
     }
-    d.value = '12:00'; h.value = '13:00';
+    if (lim.min <= 720 && lim.max >= 780) { d.value = '12:00'; h.value = '13:00'; }
   }
   function mostrarCamposBloqueo() {
     var tipo = $('bTipo').value;
@@ -544,7 +678,7 @@
   }
   function abrirBloqueos() {
     $('bError').textContent = '';
-    if (!$('bDesde').options.length) llenarHorasBloqueo();
+    llenarHorasBloqueo();   // se rehace cada vez: el horario pudo cambiar
     if (!$('bFecha').value) $('bFecha').value = diaActual < hoyISO() ? hoyISO() : diaActual;
     $('bFecha').min = hoyISO();
     mostrarCamposBloqueo(); pintarListaBloqueos();
@@ -582,7 +716,7 @@
       Array.prototype.forEach.call(document.querySelectorAll('.diaSem'), function (x) { if (x.checked) bq.dias.push(parseInt(x.value, 10)); });
     }
     if (tipo === 'rango' || (tipo === 'semanal' && $('bSoloHoras').checked)) { bq.inicio = $('bDesde').value; bq.fin = $('bHasta').value; }
-    var err = validarBloqueo(bq, hoyISO());
+    var err = validarBloqueo(bq, hoyISO(), limitesHorario(cfg.horario));
     $('bError').textContent = err; mensajeBloqueo('');
     if (err) return;
     var btn = $('bGuardar'); btn.disabled = true;
@@ -677,7 +811,135 @@
     $('cWhatsapp').value = cfg.whatsapp; $('cRecordar').value = String(cfg.recordarDefecto);
     $('errorConfig').textContent = ''; $('errorClave').textContent = ''; borrador.logo = cfg.logo; pintarNotif(); pintarVista();
     $('enlaceClientes').value = enlacesBarberia(location.href.split('?')[0].replace(/[^\/]*$/, ''), idB).clientes;
+    horEd = cfg.horario.map(function (d) { return d ? { a: d.a, z: d.z, da: d.da || '', dz: d.dz || '' } : null; });
+    svEd = cfg.servicios.map(function (s) { return { nombre: s.nombre, duracion: s.duracion, precio: s.precio ? String(s.precio) : '' }; });
+    pintarHorario(); pintarServicios();
+    $('avisoCitasFuera').classList.add('oculto'); $('cCorreo').value = correoActual; $('errorCorreo').textContent = '';
+    $('codigoNuevoCaja').classList.add('oculto'); $('codigoNuevo').value = ''; pintarEstadoRecup();
   }
+
+  /* ---- Editor del horario (7 días) ---- */
+  var ORDEN_DIAS = [1, 2, 3, 4, 5, 6, 0];   // se muestra de lunes a domingo
+  function opcionesHoras(sel, valor, desde, hasta) {
+    sel.innerHTML = '';
+    for (var m = desde; m <= hasta; m += PASO) { var o = document.createElement('option'); o.value = aHHMM(m); o.textContent = hora12(m); sel.appendChild(o); }
+    sel.value = valor;
+    if (sel.value !== valor) { var o2 = document.createElement('option'); o2.value = valor; o2.textContent = hora12(aMin(valor)); sel.appendChild(o2); sel.value = valor; }
+  }
+  function campoHora(rotulo, valor, alCambiar) {
+    var w = document.createElement('div'); w.style.flex = '1 1 110px';
+    var l = document.createElement('label'); l.textContent = rotulo; l.style.marginTop = '0';
+    var s = document.createElement('select'); s.setAttribute('aria-label', rotulo);
+    opcionesHoras(s, valor, MIN_GLOBAL, MAX_GLOBAL);
+    s.addEventListener('change', function () { alCambiar(s.value); });
+    w.appendChild(l); w.appendChild(s); return w;
+  }
+  function pintarHorario() {
+    var cont = $('horarioEditor'); cont.innerHTML = '';
+    ORDEN_DIAS.forEach(function (i) {
+      var d = horEd[i], nombre = DIAS_SEMANA[i].charAt(0).toUpperCase() + DIAS_SEMANA[i].slice(1);
+      var caja = document.createElement('div'); caja.className = 'diaHorario';
+      var lab = document.createElement('label'); lab.className = 'casilla';
+      var ck = document.createElement('input'); ck.type = 'checkbox'; ck.checked = !!d;
+      var sp = document.createElement('b'); sp.textContent = nombre + (d ? '' : ' (no atiendes)');
+      lab.appendChild(ck); lab.appendChild(sp); caja.appendChild(lab);
+      ck.addEventListener('change', function () {
+        horEd[i] = ck.checked ? { a: '08:00', z: '20:00', da: '', dz: '' } : null; pintarHorario();
+      });
+      if (d) {
+        var f1 = document.createElement('div'); f1.className = 'fila2';
+        f1.appendChild(campoHora('Abres', d.a, function (v) { d.a = v; }));
+        f1.appendChild(campoHora('Cierras', d.z, function (v) { d.z = v; }));
+        caja.appendChild(f1);
+        var lab2 = document.createElement('label'); lab2.className = 'casilla'; lab2.style.marginTop = '8px';
+        var ck2 = document.createElement('input'); ck2.type = 'checkbox'; ck2.checked = !!(d.da && d.dz);
+        lab2.appendChild(ck2); lab2.appendChild(document.createTextNode(' Tengo un descanso este día (por ejemplo, el almuerzo)')); caja.appendChild(lab2);
+        ck2.addEventListener('change', function () {
+          if (ck2.checked) {
+            var a = aMin(d.a), z = aMin(d.z);
+            if (a <= 720 && z >= 780) { d.da = '12:00'; d.dz = '13:00'; } else { d.da = aHHMM(a); d.dz = aHHMM(Math.min(a + 30, z)); }
+          } else { d.da = ''; d.dz = ''; }
+          pintarHorario();
+        });
+        if (d.da && d.dz) {
+          var f2 = document.createElement('div'); f2.className = 'fila2';
+          f2.appendChild(campoHora('Descanso desde', d.da, function (v) { d.da = v; }));
+          f2.appendChild(campoHora('Descanso hasta', d.dz, function (v) { d.dz = v; }));
+          caja.appendChild(f2);
+        }
+      }
+      cont.appendChild(caja);
+    });
+  }
+  $('horarioCopiarLunes').addEventListener('click', function () {
+    var l = horEd[1];
+    if (!l) { $('errorConfig').textContent = 'El lunes está cerrado: marca el lunes primero, o ajusta el horario de otro día.'; return; }
+    $('errorConfig').textContent = '';
+    for (var i = 0; i < 7; i++) if (i !== 1 && horEd[i]) horEd[i] = { a: l.a, z: l.z, da: l.da, dz: l.dz };
+    pintarHorario();
+  });
+
+  /* ---- Editor de servicios ---- */
+  function pintarServicios() {
+    var cont = $('serviciosEditor'); cont.innerHTML = '';
+    svEd.forEach(function (s, i) {
+      var caja = document.createElement('div'); caja.className = 'servicioItem';
+      var ln = document.createElement('label'); ln.textContent = 'Servicio ' + (i + 1); ln.style.marginTop = '0';
+      var nom = document.createElement('input'); nom.maxLength = 30; nom.value = s.nombre; nom.placeholder = 'Ejemplo: Corte clásico'; nom.setAttribute('aria-label', 'Nombre del servicio ' + (i + 1));
+      nom.addEventListener('input', function () { s.nombre = nom.value; });
+      caja.appendChild(ln); caja.appendChild(nom);
+      var f = document.createElement('div'); f.className = 'fila2';
+      var du = document.createElement('select'); du.setAttribute('aria-label', 'Duración de ' + (s.nombre || 'servicio ' + (i + 1)));
+      [[0, 'El cliente elige la duración'], [30, '30 minutos'], [60, '1 hora'], [90, '1 hora 30 minutos']].forEach(function (p) {
+        var o = document.createElement('option'); o.value = String(p[0]); o.textContent = p[1]; du.appendChild(o);
+      });
+      du.value = String(s.duracion);
+      du.addEventListener('change', function () { s.duracion = parseInt(du.value, 10); });
+      var pr = document.createElement('input'); pr.type = 'text'; pr.inputMode = 'numeric'; pr.maxLength = 9; pr.value = s.precio; pr.placeholder = 'Precio (opcional)'; pr.setAttribute('aria-label', 'Precio del servicio ' + (i + 1));
+      pr.addEventListener('input', function () { s.precio = pr.value; });
+      var q = document.createElement('button'); q.type = 'button'; q.className = 'peligro'; q.textContent = 'Quitar'; q.disabled = svEd.length <= 1;
+      q.addEventListener('click', function () { svEd.splice(i, 1); pintarServicios(); });
+      f.appendChild(du); f.appendChild(pr); f.appendChild(q); caja.appendChild(f);
+      cont.appendChild(caja);
+    });
+    $('servicioAgregar').disabled = svEd.length >= MAX_SERVICIOS;
+  }
+  $('servicioAgregar').addEventListener('click', function () {
+    if (svEd.length >= MAX_SERVICIOS) return;
+    svEd.push({ nombre: '', duracion: 0, precio: '' }); pintarServicios();
+    var l = $('serviciosEditor').querySelectorAll('input'); if (l.length) l[l.length - 2 >= 0 ? l.length - 2 : 0].focus();
+  });
+  // Lo que se envía al servidor (null = ese día no atiende).
+  function horarioParaEnviar() { return horEd.map(function (d) { return d ? { a: d.a, z: d.z, da: d.da || '', dz: d.dz || '' } : null; }); }
+  function serviciosParaEnviar() { return svEd.map(function (s) { return { nombre: String(s.nombre || '').trim(), duracion: s.duracion, precio: String(s.precio || '').trim() }; }); }
+
+  /* ---- Correo y código de recuperación ---- */
+  function pintarEstadoRecup() {
+    $('estadoRecup').textContent = (correoActual ? 'Tienes un correo guardado. ' : 'No tienes correo guardado. ') +
+      (conRecup ? 'Tienes un código de recuperación (no se puede volver a ver: si lo perdiste, crea uno nuevo).' : 'Todavía no tienes código de recuperación.');
+  }
+  $('guardarCorreo').addEventListener('click', function () {
+    var c = $('cCorreo').value.trim().toLowerCase();
+    if (c && !correoValido(c)) { $('errorCorreo').textContent = 'El correo no parece válido. Puedes dejarlo vacío para quitarlo.'; return; }
+    var b = $('guardarCorreo'); b.disabled = true; $('errorCorreo').textContent = 'Guardando...';
+    llamar('correo_guardar', { correo: c }).then(function (d) {
+      b.disabled = false;
+      if (!d.ok) { if (respuestaGrave(d)) return; $('errorCorreo').textContent = d.error === 'Acción desconocida.' ? 'El servidor todavía no tiene esta función. Pídele al proveedor que lo actualice.' : (d.error || 'No se pudo guardar.'); return; }
+      correoActual = d.correo || ''; $('cCorreo').value = correoActual; pintarEstadoRecup();
+      $('errorCorreo').textContent = ''; avisar(correoActual ? 'Correo guardado.' : 'Correo quitado.');
+    }).catch(function () { b.disabled = false; $('errorCorreo').textContent = 'No se pudo conectar. No se guardó nada.'; });
+  });
+  $('nuevoCodigo').addEventListener('click', function () {
+    var b = $('nuevoCodigo'); b.disabled = true; $('errorCorreo').textContent = 'Creando el código...';
+    llamar('recuperacion_crear').then(function (d) {
+      b.disabled = false;
+      if (!d.ok) { if (respuestaGrave(d)) return; $('errorCorreo').textContent = d.error === 'Acción desconocida.' ? 'El servidor todavía no tiene esta función. Pídele al proveedor que lo actualice.' : (d.error || 'No se pudo crear.'); return; }
+      conRecup = true; pintarEstadoRecup(); $('errorCorreo').textContent = '';
+      $('codigoNuevo').value = d.codigoRecuperacion || ''; $('codigoNuevoCaja').classList.remove('oculto'); $('codigoNuevoCaja').scrollIntoView();
+    }).catch(function () { b.disabled = false; $('errorCorreo').textContent = 'No se pudo confirmar. Si ya habías anotado un código, puede que ya no sirva: crea uno nuevo cuando tengas internet.'; });
+  });
+  $('copiarCodigoNuevo').addEventListener('click', function () { copiarTexto($('codigoNuevo').value, $('codigoNuevo')); this.textContent = 'Copiado'; var b = this; setTimeout(function () { b.textContent = 'Copiar'; }, 1500); });
+  $('ocultarCodigoNuevo').addEventListener('click', function () { $('codigoNuevo').value = ''; $('codigoNuevoCaja').classList.add('oculto'); });
   function leerFormularioConfig() {
     return limpiarConfig({ nombre: $('cNombre').value, logo: borrador.logo, principal: $('cPrincipal').value, acento: $('cAcento').value, fondo: $('cFondo').value,
       whatsapp: $('cWhatsapp').value, recordarDefecto: $('cRecordar').value });
@@ -733,13 +995,19 @@
   $('guardarConfig').addEventListener('click', function () {
     if ($('cWhatsapp').value.trim() && !normalizarWhatsapp($('cWhatsapp').value)) { $('errorConfig').textContent = 'El número de WhatsApp no parece válido.'; return; }
     var c = leerFormularioConfig();
+    var horario = horarioParaEnviar(), servicios = serviciosParaEnviar();
+    var eh = validarHorario(horario); if (eh) { $('errorConfig').textContent = eh; return; }
+    var es = validarServicios(servicios); if (es) { $('errorConfig').textContent = es; return; }
     var b = $('guardarConfig'); b.disabled = true; $('errorConfig').textContent = 'Guardando...';
-    llamar('config_guardar', { config: { nombre: c.nombre, logo: c.logo, principal: c.principal, acento: c.acento, fondo: c.fondo, whatsapp: c.whatsapp, recordarDefecto: c.recordarDefecto } })
+    llamar('config_guardar', { config: { nombre: c.nombre, logo: c.logo, principal: c.principal, acento: c.acento, fondo: c.fondo, whatsapp: c.whatsapp, recordarDefecto: c.recordarDefecto,
+      horario: horario, servicios: servicios } })
       .then(function (d) {
         b.disabled = false;
         if (!d.ok) { if (respuestaGrave(d)) return; $('errorConfig').textContent = d.error || 'No se pudo guardar.'; return; }
         cfg = limpiarConfig(d.config); aplicarTema(); dibujar();
-        $('errorConfig').textContent = ''; avisar('Configuración guardada. Tus clientes ya ven los cambios.'); mostrarVista('agenda');
+        $('errorConfig').textContent = ''; mostrarVista('agenda');
+        var fuera = d.citasFuera || 0;
+        avisar('Configuración guardada. Tus clientes ya ven los cambios.' + (fuera ? ' Ojo: ' + fuera + (fuera === 1 ? ' cita futura quedó' : ' citas futuras quedaron') + ' fuera del horario nuevo. No se borraron: están marcadas con borde punteado en la agenda.' : ''));
       }).catch(function () { b.disabled = false; $('errorConfig').textContent = 'No se pudo conectar. No se guardó nada.'; });
   });
   $('cambiarClave').addEventListener('click', function () {
@@ -756,6 +1024,80 @@
       avisar('Clave cambiada. Guárdala en un lugar seguro: si la olvidas, pídele al proveedor que la restablezca.');
     }).catch(function () { $('errorClave').textContent = 'No se pudo conectar. La clave no cambió.'; });
   });
+
+  /* ---- Olvidé mi clave (público: no hay sesión) ---- */
+  var recup = { nombre: '', correo: false, codigo: false };
+  function rPanel(cual) {
+    ['Correo', 'Whatsapp', 'Codigo'].forEach(function (n) { $('rPanel' + n).classList.toggle('oculto', n !== cual); });
+    $('rError').textContent = '';
+  }
+  function rError(t) { $('rError').textContent = t; }
+  function rReiniciar() {
+    $('rListo').classList.add('oculto'); $('rOpciones').classList.remove('oculto'); $('rCodigoNuevoCaja').classList.add('oculto'); $('rCodigoNuevo').value = '';
+    ['rCodigoCorreo', 'rNuevaCorreo', 'rCodigoRec', 'rNuevaRec'].forEach(function (id) { $(id).value = ''; });
+    $('rMensajeCorreo').textContent = ''; rPanel('');
+  }
+  function textoWhatsappProveedor() {
+    return 'Hola, olvidé la clave de mi barbería ' + (recup.nombre || '') + ' (código ' + idB + '). Por favor ayúdame a crear una clave nueva.';
+  }
+  function prepararWhatsapp() {
+    var a = $('rEnlaceWhatsapp'), url = (typeof WHATSAPP_PROVEEDOR === 'string') ? enlaceWhatsapp(WHATSAPP_PROVEEDOR, textoWhatsappProveedor()) : '';
+    if (url) { a.href = url; a.classList.remove('oculto'); $('rTextoWhatsapp').textContent = 'Se abre WhatsApp con el mensaje ya escrito para quien te dio el servicio. Él te crea una clave nueva y te la envía.'; }
+    else { a.removeAttribute('href'); a.classList.add('oculto'); $('rTextoWhatsapp').textContent = 'Escríbele a quien te dio el servicio y dile el código de tu barbería (' + idB + '): él te crea una clave nueva.'; }
+  }
+  $('olvide').addEventListener('click', function (e) {
+    e.preventDefault();
+    $('vistaLogin').classList.add('oculto'); $('vistaRecuperar').classList.remove('oculto');
+    rReiniciar(); recup = { nombre: '', correo: false, codigo: false };
+    $('rNombre').textContent = 'Buscando las formas de recuperar tu clave...';
+    $('rBtnCorreo').classList.add('oculto');
+    llamarServidor({ accion: 'recuperacion_opciones', b: idB }).then(function (d) {
+      if (!d || !d.ok) {
+        $('rNombre').textContent = 'Escoge una forma de recuperar tu clave.';
+        if (d && d.codigo === 'no_disponible') { rError(d.error); return; }
+        prepararWhatsapp(); return;
+      }
+      recup = { nombre: d.nombre || '', correo: !!d.correo, codigo: !!d.codigo };
+      $('rNombre').textContent = 'Tu barbería: ' + recup.nombre + '. Escoge una forma de recuperar tu clave.';
+      $('rBtnCorreo').classList.toggle('oculto', !recup.correo);
+      prepararWhatsapp();
+    }).catch(function () {
+      $('rNombre').textContent = 'Escoge una forma de recuperar tu clave.';
+      rError('No se pudo conectar. Revisa tu internet. Puedes probar la opción de WhatsApp.'); prepararWhatsapp();
+    });
+  });
+  $('rVolver').addEventListener('click', function () { rReiniciar(); mostrarLogin(''); });
+  $('rIrEntrar').addEventListener('click', function () { rReiniciar(); mostrarLogin(''); $('clave').focus(); });
+  $('rBtnCorreo').addEventListener('click', function () { rPanel('Correo'); });
+  $('rBtnWhatsapp').addEventListener('click', function () { prepararWhatsapp(); rPanel('Whatsapp'); });
+  $('rBtnCodigo').addEventListener('click', function () { rPanel('Codigo'); });
+  $('rEnviarCorreo').addEventListener('click', function () {
+    var b = $('rEnviarCorreo'); b.disabled = true; $('rMensajeCorreo').textContent = 'Enviando...';
+    llamarServidor({ accion: 'recuperar_correo_enviar', b: idB }).then(function (d) {
+      b.disabled = false;
+      $('rMensajeCorreo').textContent = d && d.ok ? (d.mensaje || 'Si la barbería tiene un correo registrado, te enviamos un código. Revisa tu bandeja y el spam.') : ((d && d.error) || 'No se pudo enviar.');
+    }).catch(function () { b.disabled = false; $('rMensajeCorreo').textContent = 'No se pudo conectar. Intenta de nuevo.'; });
+  });
+  function rExito(d, conCodigo) {
+    $('rOpciones').classList.add('oculto'); rPanel('');
+    $('rListo').classList.remove('oculto');
+    $('rListoTexto').textContent = 'Listo, tu clave cambió. Ya puedes entrar con la clave nueva.';
+    if (conCodigo && d.codigoRecuperacion) { $('rCodigoNuevo').value = d.codigoRecuperacion; $('rCodigoNuevoCaja').classList.remove('oculto'); }
+    else $('rCodigoNuevoCaja').classList.add('oculto');
+  }
+  function rCambiar(via, codigo, nueva, boton) {
+    if (!codigo) { rError(via === 'correo' ? 'Escribe el código de 6 números que te llegó.' : 'Escribe tu código de recuperación.'); return; }
+    if (nueva.length < 8) { rError('La clave nueva debe tener al menos 8 caracteres.'); return; }
+    rError(''); boton.disabled = true;
+    llamarServidor({ accion: 'recuperar_clave', b: idB, via: via, codigo: codigo, nueva: nueva }).then(function (d) {
+      boton.disabled = false;
+      if (!d || !d.ok) { rError((d && d.error) || 'No se pudo cambiar la clave.'); return; }
+      rExito(d, via === 'codigo');
+    }).catch(function () { boton.disabled = false; rError('No se pudo conectar. Intenta de nuevo.'); });
+  }
+  $('rCambiarCorreo').addEventListener('click', function () { rCambiar('correo', $('rCodigoCorreo').value.trim(), $('rNuevaCorreo').value, this); });
+  $('rCambiarRec').addEventListener('click', function () { rCambiar('codigo', $('rCodigoRec').value.trim(), $('rNuevaRec').value, this); });
+  $('rCopiarCodigo').addEventListener('click', function () { copiarTexto($('rCodigoNuevo').value, $('rCodigoNuevo')); var b = this; b.textContent = 'Copiado'; setTimeout(function () { b.textContent = 'Copiar'; }, 1500); });
 
   /* ---- Arranque ---- */
   if (!idB) { pedirCodigoBarberia(); return; }

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Crear mi barbería</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <h1 id="nombre">Filo</h1>
+  <div id="estado">Crear mi barbería</div>
+</header>
+<main class="angosto">
+  <div id="problema" class="aviso oculto"></div>
+
+  <div id="vistaForm">
+    <h2 style="font-size:22px">Crea tu agenda y pruébala 7 días</h2>
+    <p class="nota" style="margin-top:0">Gratis durante la prueba. Después, el proveedor te escribe por WhatsApp para continuar. Sin tarjeta y sin instalar nada.</p>
+
+    <div class="caja">
+      <label for="rNombre">Nombre de tu barbería</label>
+      <input id="rNombre" maxlength="40" autocomplete="organization">
+      <label for="rAdmin">Tu nombre (quien administra la barbería)</label>
+      <input id="rAdmin" maxlength="60" autocomplete="name">
+      <label for="rWhatsapp">Tu WhatsApp (con o sin 57)</label>
+      <input id="rWhatsapp" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="Ejemplo inventado: 3001234567">
+      <label for="rCorreo">Correo (opcional; sirve para recuperar tu clave)</label>
+      <input id="rCorreo" type="email" maxlength="80" autocomplete="email">
+      <label for="rClave">Elige una clave (mínimo 8 caracteres)</label>
+      <input id="rClave" type="password" maxlength="80" autocomplete="new-password">
+      <label for="rClave2">Repite la clave</label>
+      <input id="rClave2" type="password" maxlength="80" autocomplete="new-password">
+
+      <!-- Campo trampa: las personas no lo ven; los programas que llenan todo, sí lo llenan. -->
+      <div class="honeypot" aria-hidden="true">
+        <label for="rSitio">Deja este campo vacío</label>
+        <input id="rSitio" tabindex="-1" autocomplete="off">
+      </div>
+
+      <label for="rRespuesta" id="rPregunta">Pregunta de seguridad</label>
+      <input id="rRespuesta" inputmode="numeric" maxlength="3" autocomplete="off">
+
+      <!-- TEXTO DE EJEMPLO: REVISAR CON UN ASESOR (Ley 1581 de 2012 y condiciones del servicio) ANTES DE USARLO CON BARBERÍAS REALES. -->
+      <label class="casilla" style="margin-top:14px"><input type="checkbox" id="rAcepto"> <span>Acepto las condiciones del servicio (prueba de 7 días; después se continúa solo si lo acuerdo con el proveedor) y autorizo que guarden mis datos de contacto (nombre, WhatsApp y correo) para prestarme el servicio y comunicarse conmigo. Los datos de mis clientes (nombre y celular) los uso solo para sus citas. Puedo pedir que borren mis datos.</span></label>
+      <p class="privacidad">Texto de ejemplo, pendiente de revisión con un asesor legal.</p>
+
+      <div class="error" id="rError" role="alert"></div>
+      <button class="principal ancho" id="rCrear">Crear mi barbería</button>
+    </div>
+    <p class="nota"><a href="index.html">Volver al inicio</a></p>
+  </div>
+
+  <div id="vistaListo" class="oculto">
+    <div class="tarjeta">
+      <h2 id="lTitulo">¡Tu barbería está lista!</h2>
+      <p class="aviso">Guarda estos datos ahora. El código de recuperación se muestra UNA sola vez. Tu clave no se guarda en ninguna parte: es la que elegiste.</p>
+      <label>Código de tu barbería</label><div class="dato"><input id="lId" readonly><button data-copiar="lId" type="button">Copiar</button></div>
+      <label>Enlace de tu agenda (para ti)</label><div class="dato"><input id="lBarbero" readonly><button data-copiar="lBarbero" type="button">Copiar</button></div>
+      <label>Enlace para tus clientes (reservas)</label><div class="dato"><input id="lClientes" readonly><button data-copiar="lClientes" type="button">Copiar</button></div>
+      <label>Código de recuperación de clave (de un solo uso)</label><div class="dato"><input id="lRecup" class="codigoGrande" readonly><button data-copiar="lRecup" type="button">Copiar</button></div>
+      <p class="nota">Si algún día olvidas tu clave, este código te deja crear una nueva en «Olvidé mi clave». Anótalo en un lugar seguro.</p>
+      <p class="nota" id="lVence"></p>
+      <a id="lAbrir" href="barbero.html"><button class="principal ancho" type="button">Abrir mi agenda e instalar la app</button></a>
+      <p class="nota">Al abrir tu agenda, el botón «Instalar app» te la deja en la pantalla de inicio del celular (en iPhone: Compartir, «Agregar a pantalla de inicio»). Primero configura tu horario y tus servicios en «Configuración».</p>
+    </div>
+  </div>
+</main>
+<script src="config.js"></script>
+<script src="comun.js"></script>
+<script src="api.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  if (typeof NOMBRE_SERVICIO === 'string') { $('nombre').textContent = NOMBRE_SERVICIO; }
+  var baseUrl = location.href.split('?')[0].split('#')[0].replace(/[^\/]*$/, '');
+  var x = 1 + Math.floor(Math.random() * 9), y = 1 + Math.floor(Math.random() * 9);
+  $('rPregunta').textContent = 'Pregunta de seguridad: ¿cuánto es ' + x + ' + ' + y + '?';
+  if (!servidorListo(URL_SERVIDOR)) { $('problema').textContent = textoSinServidor(); $('problema').classList.remove('oculto'); }
+
+  document.querySelectorAll('[data-copiar]').forEach(function (b) {
+    b.addEventListener('click', function () { var c = $(b.getAttribute('data-copiar')); copiarTexto(c.value, c); b.textContent = 'Copiado'; setTimeout(function () { b.textContent = 'Copiar'; }, 1500); });
+  });
+
+  $('rCrear').addEventListener('click', function () {
+    var nombre = $('rNombre').value.trim(), admin = $('rAdmin').value.trim(), correo = $('rCorreo').value.trim();
+    var clave = $('rClave').value, w = normalizarWhatsapp($('rWhatsapp').value);
+    function mal(t) { $('rError').textContent = t; }
+    if (nombre.length < 2) return mal('Escribe el nombre de tu barbería.');
+    if (admin.length < 2) return mal('Escribe tu nombre.');
+    if (!w) return mal('Escribe un número de WhatsApp válido.');
+    if (correo && !correoValido(correo)) return mal('El correo no parece válido (puedes dejarlo vacío).');
+    if (clave.length < 8) return mal('La clave debe tener al menos 8 caracteres.');
+    if (clave !== $('rClave2').value) return mal('Las dos claves no son iguales.');
+    if (parseInt($('rRespuesta').value, 10) !== x + y) return mal('La respuesta a la pregunta de seguridad no es correcta.');
+    if (!$('rAcepto').checked) return mal('Marca la casilla para aceptar las condiciones y el tratamiento de datos.');
+    if (!servidorListo(URL_SERVIDOR)) return mal(textoSinServidor());
+    mal('Creando tu barbería (puede tardar unos segundos)...');
+    var b = $('rCrear'); b.disabled = true;
+    llamarServidor({ accion: 'registrar', nombre: nombre, admin: admin, whatsapp: w, correo: correo, clave: clave, acepto: true,
+        x: x, y: y, respuesta: parseInt($('rRespuesta').value, 10), sitio: $('rSitio').value }, 60000)
+      .then(function (d) {
+        b.disabled = false;
+        if (!d.ok) { mal(d.error || 'No se pudo crear.'); return; }
+        mal(''); $('rClave').value = ''; $('rClave2').value = '';
+        var e = enlacesBarberia(baseUrl, d.id);
+        $('lId').value = d.id; $('lBarbero').value = e.barbero; $('lClientes').value = e.clientes; $('lRecup').value = d.codigoRecuperacion;
+        $('lVence').textContent = 'Tu prueba gratis dura ' + d.dias + ' días (hasta el ' + d.vence + ').';
+        $('lAbrir').href = 'barbero.html?b=' + d.id;
+        $('vistaForm').classList.add('oculto'); $('vistaListo').classList.remove('oculto'); window.scrollTo(0, 0);
+      })
+      .catch(function () { b.disabled = false; mal('No se pudo confirmar. Antes de volver a intentar, prueba entrar con tu clave: puede que sí se haya creado. Si no, escríbele al proveedor.'); });
+  });
+})();
+</script>
+</body>
+</html>
