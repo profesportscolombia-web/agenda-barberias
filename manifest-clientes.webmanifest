@@ -1,10 +1,8 @@
 {
-  "id": "./clientes.html",
   "name": "Filo Reservas",
   "short_name": "Reservas",
   "description": "Reserva tu cita en la barbería desde el celular.",
   "lang": "es-CO",
-  "start_url": "./clientes.html",
   "scope": "./clientes.html",
   "display": "standalone",
   "orientation": "any",

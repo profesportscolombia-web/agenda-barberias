@@ -9,7 +9,9 @@
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* sin SW: la página funciona igual */ }); });
   }
 
-  /* ---- 2. Recordar el código de la barbería (la app instalada abre sin ?b=) ---- */
+  /* ---- 2. Recordar el código de la barbería ----
+     La app instalada abre la dirección desde la que se instaló (los manifest NO fijan start_url ni id: por norma, sin
+     start_url se usa la dirección de la página, con su ?b=). El código recordado queda como respaldo. */
   var idGuardado = (typeof codigoRecordado === 'function') ? codigoRecordado(location.search, APP) : '';
   if (idGuardado && !idDeBarberia(location.search)) {
     try { history.replaceState(null, '', location.pathname + '?b=' + idGuardado); } catch (e) { /* nada */ }
@@ -20,11 +22,14 @@
     var cargando = document.getElementById('cargando'); if (cargando) cargando.classList.add('oculto');
     var main = document.querySelector('main'); if (!main) return;
     var caja = document.createElement('div'); caja.className = 'caja'; caja.id = 'cajaCodigo';
-    var h = document.createElement('h2'); h.textContent = APP === 'clientes' ? 'Escribe el código de la barbería' : 'Escribe el código de tu barbería';
+    var h = document.createElement('h2');
+    h.textContent = APP === 'clientes' ? 'Abre el enlace que te envió tu barbería' : 'Abre el enlace de tu agenda';
     var p = document.createElement('p'); p.className = 'nota'; p.style.marginTop = '0';
     p.textContent = APP === 'clientes'
-      ? 'Son 6 letras y números. Los encuentras en el enlace que te envió la barbería, después de «b=».'
-      : 'Son 6 letras y números. Te los dio el proveedor del servicio y están en tu enlace, después de «b=». Solo se pide una vez en este aparato.';
+      ? 'Esta app necesita el enlace que te mandó tu barbería por WhatsApp. Tócalo una vez y quedará guardado. Si no lo encuentras, pídeselo a tu barbería.'
+      : 'Esta app necesita el enlace de tu agenda que te dio el proveedor. Ábrelo una vez y quedará guardado en este aparato.';
+    var pq = document.createElement('p'); pq.className = 'nota';
+    pq.textContent = 'Si lo que tienes es un código de 6 letras y números (está en el enlace, después de «b=»), escríbelo aquí:';
     var lb = document.createElement('label'); lb.setAttribute('for', 'codigoNuevo'); lb.textContent = 'Código de la barbería';
     var inp = document.createElement('input'); inp.id = 'codigoNuevo'; inp.maxLength = 6; inp.autocomplete = 'off'; inp.setAttribute('autocapitalize', 'none'); inp.placeholder = 'Ejemplo: b7k2q9';
     var er = document.createElement('div'); er.className = 'error'; er.setAttribute('role', 'alert');
@@ -36,7 +41,7 @@
     }
     bt.addEventListener('click', seguir);
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') seguir(); });
-    [h, p, lb, inp, er, bt].forEach(function (x) { caja.appendChild(x); });
+    [h, p, pq, lb, inp, er, bt].forEach(function (x) { caja.appendChild(x); });
     main.insertBefore(caja, main.firstChild);
   };
 
@@ -53,7 +58,7 @@
     var b = document.createElement('button'); b.type = 'button'; b.className = 'principal'; b.id = 'btnInstalar'; b.textContent = 'Instalar app';
     var x = document.createElement('button'); x.type = 'button'; x.id = 'btnOcultarInstalar'; x.textContent = 'Ahora no'; x.setAttribute('aria-label', 'Ocultar el aviso de instalar');
     var ayuda = document.createElement('p'); ayuda.className = 'nota oculto'; ayuda.id = 'ayudaInstalar'; ayuda.style.margin = '8px 0 0';
-    ayuda.textContent = 'En iPhone, desde Safari: toca el botón Compartir (el cuadro con una flecha hacia arriba) y luego «Agregar a pantalla de inicio».';
+    ayuda.textContent = 'En iPhone: abre en Safari el enlace que te mandó tu barbería, toca el botón Compartir (el cuadro con una flecha hacia arriba) y luego «Agregar a pantalla de inicio». Hazlo desde ese enlace, no desde la página principal; así la app abre siempre tu barbería.';
     b.addEventListener('click', function () {
       if (eventoInstalar) {
         eventoInstalar.prompt();

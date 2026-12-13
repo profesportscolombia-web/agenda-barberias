@@ -109,6 +109,10 @@
         <button id="sig" aria-label="Día siguiente">Siguiente &raquo;</button>
         <input type="date" id="irfecha" aria-label="Ir a una fecha">
       </div>
+      <div id="filtroCaja" class="oculto">
+        <label for="filtroBarbero">Ver la agenda de</label>
+        <select id="filtroBarbero"></select>
+      </div>
       <div class="barra">
         <button class="principal" id="nueva">+ Nueva cita</button>
         <button id="bloquear">Bloquear día u horas</button>
@@ -127,6 +131,10 @@
       <div class="caja">
         <h2>Bloquear días y horas</h2>
         <p class="nota" style="margin-top:0">Marca cuándo NO trabajas. Tus clientes no podrán reservar en esas horas. Las citas que ya tengas no se borran.</p>
+        <div id="bBarberoCaja" class="oculto">
+          <label for="bBarbero">¿De quién?</label>
+          <select id="bBarbero"></select>
+        </div>
         <label for="bTipo">¿Qué quieres bloquear?</label>
         <select id="bTipo">
           <option value="dia">Un día completo</option>
@@ -219,6 +227,13 @@
         <div class="botones"><button id="servicioAgregar" type="button">+ Agregar servicio</button></div>
       </div>
 
+      <div class="caja">
+        <h2>Barberos</h2>
+        <p class="nota" style="margin-top:0">Si en tu barbería atienden varios barberos, agrégalos aquí (de 1 a 10). Cada uno tiene su propia agenda: dos barberos pueden atender a la misma hora. Si solo hay uno, tus clientes no verán ninguna pregunta. Cada barbero puede tener un horario propio y escoger qué servicios hace. Si un barbero ya no trabaja, mejor desactívalo en lugar de quitarlo, para no perder sus citas.</p>
+        <div id="barberosEditor"></div>
+        <div class="botones"><button id="barberoAgregar" type="button">+ Agregar barbero</button></div>
+      </div>
+
       <div class="error" id="errorConfig" role="alert"></div>
       <div id="avisoCitasFuera" class="aviso oculto"></div>
       <div class="botones">
@@ -229,6 +244,8 @@
         <h2>Enlace para tus clientes</h2>
         <p class="nota" style="margin-top:0">Compártelo por WhatsApp, Instagram o en un cartel con código QR. Cuando cambies logo o colores, el enlace NO cambia.</p>
         <div class="dato"><input id="enlaceClientes" readonly aria-label="Enlace de clientes"><button id="copiarEnlace" type="button">Copiar</button></div>
+        <p class="nota">Tus clientes solo abren este enlace: no escriben ningún código. Para instalar la app en el iPhone, deben abrir el enlace en Safari y agregarlo a la pantalla de inicio desde ahí.</p>
+        <div id="enlacesBarberos"></div>
       </div>
 
       <div class="caja">
@@ -278,6 +295,10 @@
     </select>
     <label for="hora">Hora de inicio (solo horas libres)</label>
     <select id="hora"></select>
+    <div id="barberoCitaCaja" class="oculto">
+      <label for="barberoCita">Barbero</label>
+      <select id="barberoCita"></select>
+    </div>
     <label for="servicio">Servicio</label>
     <select id="servicio"><option>Corte</option><option>Barba</option><option>Uñas</option></select>
     <label for="recordar">Recordatorio para ti</label>
@@ -320,6 +341,8 @@
   var cfg = configPorDefecto();
   var diaActual = hoyISO();
   var editando = null, detalleId = null, citaOriginal = null;
+  var filtro = 0;      // barbero que se está viendo en la agenda (0 = todos)
+  var baEd = barberosPorDefecto();   // barberos que se están editando en Configuración
   var ultimaAct = null, errorLinea = '';
   var avisadas = {};
   var borrador = { logo: '' };
@@ -338,6 +361,11 @@
     var d = document.createElement('div'); d.className = 'aviso'; d.textContent = t; m.appendChild(d);
     setTimeout(function () { if (m.firstChild === d) m.innerHTML = ''; }, 7000);
   }
+  function activos() { return barberosActivos(cfg.barberos); }
+  function variosActivos() { return activos().length >= 2; }
+  function barberoCitaId(c) { return barberoDeCita(c, cfg.barberos); }
+  function horarioDe(id) { return horarioDeBarbero(cfg, buscarBarberoPorId(cfg.barberos, id)); }
+  function opcionesLimpiar() { return { flexible: true, barberos: cfg.barberos }; }
   function ahora() { var n = new Date(); return { fecha: hoyISO(n), min: n.getHours() * 60 + n.getMinutes() }; }
 
   function llamar(accion, datos) {
@@ -386,7 +414,7 @@
       cfg = limpiarConfig(d.config); correoActual = typeof d.correo === 'string' ? d.correo : ''; conRecup = !!d.conRecuperacion;
       try { if (recordar) localStorage.setItem(K_CLAVE, clave); else localStorage.removeItem(K_CLAVE); } catch (e) { /* nada */ }
       $('vistaLogin').classList.add('oculto'); $('problema').classList.add('oculto'); $('app').classList.remove('oculto');
-      aplicarTema(); dibujar();
+      aplicarTema(); pintarFiltro(); dibujar();
       iniciarTemporizadores();
       return refrescar(false);
     }).catch(function () {
@@ -395,11 +423,12 @@
         var copia = null;
         try { copia = JSON.parse(localStorage.getItem(K_CITAS) || 'null'); } catch (e) { copia = null; }
         if (copia && copia.citas) {
-          var r = limpiarCitas(copia.citas); if (r.ok) citas = r.citas;
+          if (copia.config) cfg = limpiarConfig(copia.config);
+          var r = limpiarCitas(copia.citas, opcionesLimpiar()); if (r.ok) citas = r.citas;
           bloqueos = limpiarBloqueos(copia.bloqueos);
           if (copia.config) cfg = limpiarConfig(copia.config);
           $('vistaLogin').classList.add('oculto'); $('app').classList.remove('oculto');
-          errorLinea = 'sin conexión'; aplicarTema(); dibujar(); pintarEstado(); iniciarTemporizadores(); return;
+          errorLinea = 'sin conexión'; aplicarTema(); pintarFiltro(); dibujar(); pintarEstado(); iniciarTemporizadores(); return;
         }
       }
       clave = ''; $('errorLogin').textContent = 'No se pudo conectar. Revisa tu internet e intenta de nuevo.';
@@ -438,7 +467,7 @@
         if (respuestaGrave(d)) return;
         errorLinea = d.error || 'Error'; if (manual) avisar(errorLinea); pintarEstado(); return;
       }
-      var r = limpiarCitas(d.citas);
+      var r = limpiarCitas(d.citas, opcionesLimpiar());
       if (!r.ok) { errorLinea = r.error; avisar('La hoja tiene una fila dañada: ' + r.error); pintarEstado(); return; }
       errorLinea = ''; citas = r.citas; ultimaAct = new Date();
       return cargarBloqueos().then(function () {
@@ -468,10 +497,17 @@
     var ag = $('agenda'); ag.innerHTML = '';
     // El horario de la barbería manda: la agenda va de la apertura más temprana al cierre más tarde de la semana.
     // Las horas fuera del horario de ESE día salen apagadas, y el descanso se marca.
-    var di = horarioDia(cfg.horario, diaActual);
-    var bloqDia = intervalosBloqueo(bloqueos, diaActual, di || undefined);
-    var lim = limitesHorario(cfg.horario), desde = lim.min, hasta = lim.max;
-    var delDia = citas.filter(function (c) { return c.fecha === diaActual; });
+    // Con un barbero elegido se ve SU horario y SUS bloqueos; con «Todos», lo que vale para toda la barbería (y cerrado solo si ninguno atiende).
+    var vistaId = (filtro && buscarBarberoPorId(cfg.barberos, filtro)) ? filtro : 0;
+    var dis = (vistaId ? [vistaId] : activos().map(function (b) { return b.id; })).map(function (id) { return horarioDia(horarioDe(id), diaActual); });
+    var di = vistaId || !variosActivos() ? dis[0] : (dis.some(function (d) { return d; }) ? { a: Math.min.apply(null, dis.filter(Boolean).map(function (d) { return d.a; })), z: Math.max.apply(null, dis.filter(Boolean).map(function (d) { return d.z; })), da: null, dz: null } : null);
+    var bloqDia = intervalosBloqueo(bloqueos, diaActual, di || undefined, vistaId || (variosActivos() ? 0 : undefined));
+    var lim = limitesTodos(cfg), desde = lim.min, hasta = lim.max;
+    var delDia = citas.filter(function (c) { return c.fecha === diaActual && (!vistaId || barberoCitaId(c) === vistaId); });
+    var carriles = [];     // con varios barberos a la vez, cada uno ocupa su columna
+    if (!vistaId && variosActivos()) {
+      cfg.barberos.forEach(function (b) { if (b.activo || delDia.some(function (c) { return barberoCitaId(c) === b.id; })) carriles.push(b.id); });
+    }
     delDia.forEach(function (c) {   // una cita vieja que quedó fuera del horario no se esconde
       var i0 = aMin(c.inicio), i1 = i0 + c.duracion;
       if (i0 < desde) desde = Math.floor(i0 / PASO) * PASO;
@@ -481,7 +517,7 @@
       (function (m) {
         var f = document.createElement('div');
         var bl = cruzaBloqueo(bloqDia, m, PASO);
-        var cerrada = !di || m < di.a || m >= di.z;
+        var cerrada = !di || m < di.a || m >= di.z || (!vistaId && variosActivos() && !dis.some(function (d) { return d && m >= d.a && m < d.z && !(d.da != null && m >= d.da && m < d.dz); }));
         var enDescanso = !cerrada && di.da != null && m >= di.da && m < di.dz;
         f.className = 'fila' + (m % 60 === 0 ? ' hora' : '') + (bl ? ' bloqueada' : '') + (cerrada ? ' cerrada' : '') + (enDescanso ? ' descanso' : '');
         var s = document.createElement('span'); s.textContent = hora12(m); f.appendChild(s);
@@ -499,18 +535,38 @@
     delDia.forEach(function (c) {
       var ini = aMin(c.inicio), col = colorServicio(c.servicio);
       var d = document.createElement('div');
-      d.className = 'cita' + (citaFueraDeHorario(c, cfg.horario) ? ' fuera' : '');
+      d.className = 'cita' + (citaFueraDeHorario(c, horarioDe(barberoCitaId(c))) ? ' fuera' : '');
+      if (carriles.length > 1) {
+        var k = carriles.indexOf(barberoCitaId(c));
+        d.style.left = (k * 100 / carriles.length) + '%'; d.style.right = ((carriles.length - 1 - k) * 100 / carriles.length) + '%';
+      }
       d.style.top = ((ini - desde) / PASO * ALTO + 1) + 'px';
       d.style.height = (c.duracion / PASO * ALTO - 2) + 'px';
       d.style.borderColor = col; d.style.background = hexConAlfa(col, 0.28);
       d.addEventListener('click', function (e) { e.stopPropagation(); verDetalle(c.id); });
       var b = document.createElement('b'); b.textContent = (c.origen === 'cliente' ? '★ ' : '') + c.nombre;
-      var sm = document.createElement('small'); sm.textContent = c.servicio + ' · ' + hora12(ini) + ' a ' + hora12(ini + c.duracion);
+      var sm = document.createElement('small'); sm.textContent = c.servicio + ' · ' + hora12(ini) + ' a ' + hora12(ini + c.duracion) + (variosActivos() || carriles.length > 1 ? ' · ' + nombreBarbero(cfg.barberos, barberoCitaId(c)) : '');
       d.appendChild(b); d.appendChild(sm);
       cont.appendChild(d);
     });
     ag.appendChild(cont);
   }
+
+  /* ---- Filtro por barbero ---- */
+  function pintarFiltro() {
+    var sel = $('filtroBarbero'); sel.innerHTML = '';
+    var mostrar = variosActivos();
+    $('filtroCaja').classList.toggle('oculto', !mostrar);
+    if (!buscarBarberoPorId(cfg.barberos, filtro)) filtro = 0;
+    if (!mostrar) { filtro = 0; return; }
+    var o0 = document.createElement('option'); o0.value = '0'; o0.textContent = 'Todos los barberos'; sel.appendChild(o0);
+    cfg.barberos.forEach(function (b) {
+      if (!b.activo) return;
+      var o = document.createElement('option'); o.value = String(b.id); o.textContent = b.nombre; sel.appendChild(o);
+    });
+    sel.value = String(filtro);
+  }
+  $('filtroBarbero').addEventListener('change', function () { filtro = parseInt(this.value, 10) || 0; dibujar(); });
 
   /* ---- Detalle de una cita ---- */
   function citaPorId(id) { return citas.filter(function (x) { return x.id === id; })[0]; }
@@ -521,6 +577,7 @@
     function linea(t, fuerte) { var p = document.createElement('p'); if (fuerte) { var b = document.createElement('b'); b.textContent = t; p.appendChild(b); } else p.textContent = t; cont.appendChild(p); }
     linea(c.nombre, true);
     linea(c.servicio + ' · ' + textoDuracion(c.duracion));
+    if (cfg.barberos.length > 1) linea('Barbero: ' + nombreBarbero(cfg.barberos, barberoCitaId(c)));
     linea(fechaTexto(c.fecha) + ' · ' + hora12(ini) + ' a ' + hora12(ini + c.duracion));
     linea(c.telefono ? 'Celular: ' + c.telefono : 'Sin celular guardado');
     linea('Tu recordatorio: ' + (c.recordar || cfg.recordarDefecto) + ' minutos antes' + (c.recordar ? '' : ' (el de siempre)'));
@@ -561,16 +618,19 @@
       sel.disabled = true;
       var o = document.createElement('option'); o.textContent = 'Elige una fecha de hoy en adelante'; sel.appendChild(o); return;
     }
-    var conservar = (citaOriginal && citaOriginal.fecha === fecha) ? aMin(citaOriginal.inicio) : null;
-    var di = horarioDia(cfg.horario, fecha);   // null = ese día la barbería no atiende
-    var libres = horasLibres(citas, fecha, dur, editando, ahora(), conservar, di);
+    var bid = barberoElegido();
+    var conservar = (citaOriginal && citaOriginal.fecha === fecha && barberoCitaId(citaOriginal) === bid) ? aMin(citaOriginal.inicio) : null;
+    var hor = horarioDe(bid);
+    var di = horarioDia(hor, fecha);   // null = ese día ese barbero no atiende
+    var citasB = citas.filter(function (c) { return barberoCitaId(c) === bid; });     // cada barbero tiene su propia agenda
+    var libres = horasLibres(citasB, fecha, dur, editando, ahora(), conservar, di);
     // Una cita vieja que quedó fuera del horario nuevo se puede seguir editando (por ejemplo para corregir el nombre) sin moverla.
-    if (citaOriginal && conservar !== null && dur === citaOriginal.duracion && libres.indexOf(conservar) < 0 && citaFueraDeHorario(citaOriginal, cfg.horario)) {
+    if (citaOriginal && conservar !== null && dur === citaOriginal.duracion && libres.indexOf(conservar) < 0 && citaFueraDeHorario(citaOriginal, hor)) {
       libres.push(conservar); libres.sort(function (x, y) { return x - y; });
     }
     sel.disabled = libres.length === 0;
     if (!libres.length) { var o2 = document.createElement('option'); o2.textContent = di ? 'No hay horas libres con esta duración' : 'Ese día no atiendes (cambia tu horario en Configuración)'; sel.appendChild(o2); return; }
-    var bloqFecha = intervalosBloqueo(bloqueos, fecha, di || undefined);
+    var bloqFecha = intervalosBloqueo(bloqueos, fecha, di || undefined, bid);
     libres.forEach(function (m) {
       var o = document.createElement('option'); o.value = aHHMM(m);
       o.textContent = hora12(m) + ' a ' + hora12(m + dur) + (cruzaBloqueo(bloqFecha, m, dur) ? ' (bloqueada)' : '');
@@ -579,9 +639,20 @@
     });
   }
   // Los servicios de la barbería (con precio si lo tiene). Una cita vieja con un servicio que ya no existe lo conserva.
+  function barberoElegido() { return parseInt($('barberoCita').value, 10) || activos()[0].id; }
+  function llenarBarberos(actual) {
+    var sel = $('barberoCita'); sel.innerHTML = '';
+    cfg.barberos.forEach(function (b) {
+      if (!b.activo && b.id !== actual) return;
+      var o = document.createElement('option'); o.value = String(b.id); o.textContent = b.nombre + (b.activo ? '' : ' (ya no atiende)'); sel.appendChild(o);
+    });
+    sel.value = String(actual);
+    $('barberoCitaCaja').classList.toggle('oculto', sel.options.length < 2);
+  }
   function llenarServicios(actual) {
     var sel = $('servicio'); sel.innerHTML = '';
-    var lista = cfg.servicios.slice();
+    var bar = buscarBarberoPorId(cfg.barberos, barberoElegido());
+    var lista = cfg.servicios.filter(function (s) { return barberoHaceServicio(bar, s.nombre); });
     if (actual && !buscarServicio(lista, actual)) lista.push({ nombre: actual, duracion: 0, precio: 0 });
     lista.forEach(function (s) {
       var o = document.createElement('option'); o.value = s.nombre;
@@ -590,6 +661,13 @@
     });
     if (actual) sel.value = actual;
   }
+  $('barberoCita').addEventListener('change', function () {
+    var s0 = $('servicio').value;
+    llenarServicios(barberoHaceServicio(buscarBarberoPorId(cfg.barberos, barberoElegido()), s0) ? s0 : null);
+    var sv1 = buscarServicio(cfg.servicios, $('servicio').value);
+    if (sv1 && sv1.duracion) $('duracion').value = String(sv1.duracion);
+    llenarHoras($('hora').value ? aMin($('hora').value) : null);
+  });
   $('servicio').addEventListener('change', function () {
     var sv = buscarServicio(cfg.servicios, this.value);
     if (sv && sv.duracion) { $('duracion').value = String(sv.duracion); llenarHoras($('hora').value ? aMin($('hora').value) : null); }
@@ -604,6 +682,7 @@
     $('fecha').value = c ? c.fecha : (diaActual < hoyISO() ? hoyISO() : diaActual);
     $('fecha').min = hoyISO();
     $('duracion').value = c ? String(c.duracion) : '60';
+    llenarBarberos(c ? barberoCitaId(c) : ((filtro && buscarBarberoPorId(cfg.barberos, filtro)) ? filtro : activos()[0].id));
     llenarServicios(c ? c.servicio : null);
     if (!c) { var sv0 = buscarServicio(cfg.servicios, $('servicio').value); if (sv0 && sv0.duracion) $('duracion').value = String(sv0.duracion); }
     $('recordar').value = c ? String(c.recordar || 0) : '0';
@@ -622,11 +701,12 @@
       id: editando || ('c' + Date.now() + Math.random().toString(36).slice(2, 6)),
       nombre: $('nombre').value.trim(), telefono: $('telefono').value.trim(), fecha: $('fecha').value, inicio: $('hora').value,
       duracion: parseInt($('duracion').value, 10), servicio: $('servicio').value, recordar: parseInt($('recordar').value, 10),
-      origen: citaOriginal ? citaOriginal.origen : 'barbero', recordarCliente: citaOriginal ? citaOriginal.recordarCliente : 0
+      origen: citaOriginal ? citaOriginal.origen : 'barbero', recordarCliente: citaOriginal ? citaOriginal.recordarCliente : 0,
+      barbero: barberoElegido()
     };
     var mismaFecha = citaOriginal && citaOriginal.fecha === c.fecha;
-    var igualSitio = citaOriginal && citaOriginal.fecha === c.fecha && citaOriginal.inicio === c.inicio && citaOriginal.duracion === c.duracion;
-    var err = validarCita(c, citas, mismaFecha ? '0000-00-00' : hoyISO(), { horario: cfg.horario, servicios: cfg.servicios,
+    var igualSitio = citaOriginal && barberoCitaId(citaOriginal) === c.barbero && citaOriginal.fecha === c.fecha && citaOriginal.inicio === c.inicio && citaOriginal.duracion === c.duracion;
+    var err = validarCita(c, citas, mismaFecha ? '0000-00-00' : hoyISO(), { horario: horarioDe(c.barbero), servicios: cfg.servicios, barberos: cfg.barberos,
       omitirHorario: !!igualSitio, omitirServicio: !!(citaOriginal && citaOriginal.servicio === c.servicio) });
     if (err) { $('error').textContent = err; return; }
     var b = $('guardar'); b.disabled = true;
@@ -663,7 +743,7 @@
   /* ---- Bloqueos: días y horas en que NO trabajas ---- */
   function llenarHorasBloqueo() {
     var d = $('bDesde'), h = $('bHasta'); d.innerHTML = ''; h.innerHTML = '';
-    var lim = limitesHorario(cfg.horario);   // el servidor solo deja bloquear dentro del horario de la barbería
+    var lim = limitesTodos(cfg);   // el servidor solo deja bloquear dentro del horario de la barbería (y el de sus barberos)
     for (var m = lim.min; m <= lim.max; m += PASO) {
       if (m < lim.max) { var o = document.createElement('option'); o.value = aHHMM(m); o.textContent = hora12(m); d.appendChild(o); }
       if (m > lim.min) { var o2 = document.createElement('option'); o2.value = aHHMM(m); o2.textContent = hora12(m); h.appendChild(o2); }
@@ -681,8 +761,16 @@
     llenarHorasBloqueo();   // se rehace cada vez: el horario pudo cambiar
     if (!$('bFecha').value) $('bFecha').value = diaActual < hoyISO() ? hoyISO() : diaActual;
     $('bFecha').min = hoyISO();
+    llenarBloqueoBarbero();
     mostrarCamposBloqueo(); pintarListaBloqueos();
     cargarBloqueos().then(pintarListaBloqueos);
+  }
+  function llenarBloqueoBarbero() {
+    var sel = $('bBarbero'), antes = sel.value; sel.innerHTML = '';
+    $('bBarberoCaja').classList.toggle('oculto', !variosActivos());
+    var o0 = document.createElement('option'); o0.value = '0'; o0.textContent = 'Toda la barbería'; sel.appendChild(o0);
+    activos().forEach(function (b) { var o = document.createElement('option'); o.value = String(b.id); o.textContent = b.nombre; sel.appendChild(o); });
+    sel.value = (antes && sel.querySelector('option[value="' + antes + '"]')) ? antes : String(filtro || 0);
   }
   function mensajeBloqueo(t) {
     var m = $('bMensaje'); m.textContent = t || ''; m.classList.toggle('oculto', !t);
@@ -692,14 +780,14 @@
     $('bVacio').classList.toggle('oculto', bloqueos.length > 0);
     bloqueos.forEach(function (b) {
       var fila = document.createElement('div'); fila.className = 'itemBloqueo';
-      var s = document.createElement('span'); s.textContent = textoBloqueo(b);
+      var s = document.createElement('span'); s.textContent = textoBloqueo(b, cfg.barberos);
       var q = document.createElement('button'); q.type = 'button'; q.className = 'peligro'; q.textContent = 'Quitar';
       q.addEventListener('click', function () { quitarBloqueo(b); });
       fila.appendChild(s); fila.appendChild(q); cont.appendChild(fila);
     });
   }
   function quitarBloqueo(b) {
-    if (!confirm('¿Quitar este bloqueo?\n' + textoBloqueo(b) + '\nLos clientes podrán volver a reservar en ese horario.')) return;
+    if (!confirm('¿Quitar este bloqueo?\n' + textoBloqueo(b, cfg.barberos) + '\nLos clientes podrán volver a reservar en ese horario.')) return;
     llamar('bloqueo_borrar', { id: b.id }).then(function (d) {
       if (!d.ok && respuestaGrave(d)) return;
       mensajeBloqueo(d.ok ? 'Bloqueo quitado.' : d.error);
@@ -710,13 +798,14 @@
   $('bSoloHoras').addEventListener('change', mostrarCamposBloqueo);
   $('bGuardar').addEventListener('click', function () {
     var tipo = $('bTipo').value, bq = { tipo: tipo, motivo: $('bMotivo').value.trim() };
+    if (variosActivos()) bq.barbero = parseInt($('bBarbero').value, 10) || 0;
     if (tipo !== 'semanal') bq.fecha = $('bFecha').value;
     if (tipo === 'semanal') {
       bq.dias = [];
       Array.prototype.forEach.call(document.querySelectorAll('.diaSem'), function (x) { if (x.checked) bq.dias.push(parseInt(x.value, 10)); });
     }
     if (tipo === 'rango' || (tipo === 'semanal' && $('bSoloHoras').checked)) { bq.inicio = $('bDesde').value; bq.fin = $('bHasta').value; }
-    var err = validarBloqueo(bq, hoyISO(), limitesHorario(cfg.horario));
+    var err = validarBloqueo(bq, hoyISO(), limitesTodos(cfg));
     $('bError').textContent = err; mensajeBloqueo('');
     if (err) return;
     var btn = $('bGuardar'); btn.disabled = true;
@@ -737,7 +826,7 @@
   /* ---- Copias locales (CSV y JSON) ---- */
   $('csv').addEventListener('click', function () {
     if (!citas.length) { avisar('Todavía no hay citas para exportar.'); return; }
-    descargarArchivo('citas-barberia-' + hoyISO() + '.csv', 'text/csv;charset=utf-8', '﻿' + aCSV(citas));
+    descargarArchivo('citas-barberia-' + hoyISO() + '.csv', 'text/csv;charset=utf-8', '﻿' + aCSV(citas, cfg.barberos));
   });
   $('copia').addEventListener('click', function () {
     descargarArchivo('copia-agenda-barberia-' + hoyISO() + '.json', 'application/json',
@@ -749,7 +838,7 @@
     var f = this.files[0]; this.value = ''; if (!f) return;
     var r = new FileReader();
     r.onload = function () {
-      var res = leerCopia(String(r.result));
+      var res = leerCopia(String(r.result), opcionesLimpiar());
       if (!res.ok) { avisar(res.error); return; }
       var futuras = res.citas.filter(function (c) { return c.fecha >= hoyISO(); });
       if (!futuras.length) { avisar('La copia no tiene citas de hoy en adelante.'); return; }
@@ -813,7 +902,8 @@
     $('enlaceClientes').value = enlacesBarberia(location.href.split('?')[0].replace(/[^\/]*$/, ''), idB).clientes;
     horEd = cfg.horario.map(function (d) { return d ? { a: d.a, z: d.z, da: d.da || '', dz: d.dz || '' } : null; });
     svEd = cfg.servicios.map(function (s) { return { nombre: s.nombre, duracion: s.duracion, precio: s.precio ? String(s.precio) : '' }; });
-    pintarHorario(); pintarServicios();
+    baEd = cfg.barberos.map(function (b) { return { id: b.id, nombre: b.nombre, activo: b.activo, horario: b.horario ? b.horario.map(function (d) { return d ? { a: d.a, z: d.z, da: d.da || '', dz: d.dz || '' } : null; }) : null, servicios: b.servicios ? b.servicios.slice() : null }; });
+    pintarHorario(); pintarServicios(); pintarBarberosEditor(); pintarEnlacesBarberos();
     $('avisoCitasFuera').classList.add('oculto'); $('cCorreo').value = correoActual; $('errorCorreo').textContent = '';
     $('codigoNuevoCaja').classList.add('oculto'); $('codigoNuevo').value = ''; pintarEstadoRecup();
   }
@@ -834,17 +924,19 @@
     s.addEventListener('change', function () { alCambiar(s.value); });
     w.appendChild(l); w.appendChild(s); return w;
   }
-  function pintarHorario() {
-    var cont = $('horarioEditor'); cont.innerHTML = '';
+  function pintarHorario() { pintarHorarioEn($('horarioEditor'), horEd, pintarHorario); }
+  // Dibuja los 7 días en "cont" y edita la lista "arr" (repintar = qué volver a dibujar cuando cambia algo).
+  function pintarHorarioEn(cont, arr, repintar) {
+    cont.innerHTML = '';
     ORDEN_DIAS.forEach(function (i) {
-      var d = horEd[i], nombre = DIAS_SEMANA[i].charAt(0).toUpperCase() + DIAS_SEMANA[i].slice(1);
+      var d = arr[i], nombre = DIAS_SEMANA[i].charAt(0).toUpperCase() + DIAS_SEMANA[i].slice(1);
       var caja = document.createElement('div'); caja.className = 'diaHorario';
       var lab = document.createElement('label'); lab.className = 'casilla';
       var ck = document.createElement('input'); ck.type = 'checkbox'; ck.checked = !!d;
       var sp = document.createElement('b'); sp.textContent = nombre + (d ? '' : ' (no atiendes)');
       lab.appendChild(ck); lab.appendChild(sp); caja.appendChild(lab);
       ck.addEventListener('change', function () {
-        horEd[i] = ck.checked ? { a: '08:00', z: '20:00', da: '', dz: '' } : null; pintarHorario();
+        arr[i] = ck.checked ? { a: '08:00', z: '20:00', da: '', dz: '' } : null; repintar();
       });
       if (d) {
         var f1 = document.createElement('div'); f1.className = 'fila2';
@@ -859,7 +951,7 @@
             var a = aMin(d.a), z = aMin(d.z);
             if (a <= 720 && z >= 780) { d.da = '12:00'; d.dz = '13:00'; } else { d.da = aHHMM(a); d.dz = aHHMM(Math.min(a + 30, z)); }
           } else { d.da = ''; d.dz = ''; }
-          pintarHorario();
+          repintar();
         });
         if (d.da && d.dz) {
           var f2 = document.createElement('div'); f2.className = 'fila2';
@@ -878,6 +970,82 @@
     for (var i = 0; i < 7; i++) if (i !== 1 && horEd[i]) horEd[i] = { a: l.a, z: l.z, da: l.da, dz: l.dz };
     pintarHorario();
   });
+
+  /* ---- Editor de barberos ---- */
+  function nombresServiciosEditados() {
+    var l = []; svEd.forEach(function (s) { var t = String(s.nombre || '').trim(); if (t && l.indexOf(t) < 0) l.push(t); }); return l;
+  }
+  function pintarBarberosEditor() {
+    var cont = $('barberosEditor'); cont.innerHTML = '';
+    baEd.forEach(function (b, i) {
+      var caja = document.createElement('div'); caja.className = 'servicioItem';
+      var ln = document.createElement('label'); ln.textContent = 'Barbero ' + (i + 1); ln.style.marginTop = '0';
+      var nom = document.createElement('input'); nom.maxLength = 30; nom.value = b.nombre; nom.placeholder = 'Nombre (ejemplo: Paola)'; nom.setAttribute('aria-label', 'Nombre del barbero ' + (i + 1));
+      nom.addEventListener('input', function () { b.nombre = nom.value; });
+      caja.appendChild(ln); caja.appendChild(nom);
+      var la = document.createElement('label'); la.className = 'casilla';
+      var ca = document.createElement('input'); ca.type = 'checkbox'; ca.checked = b.activo;
+      ca.addEventListener('change', function () { b.activo = ca.checked; });
+      la.appendChild(ca); la.appendChild(document.createTextNode(' Atiende clientes (si lo desmarcas, ya no sale para reservar pero conservas sus citas)')); caja.appendChild(la);
+      // Horario propio
+      var lh = document.createElement('label'); lh.className = 'casilla';
+      var ch = document.createElement('input'); ch.type = 'checkbox'; ch.checked = !!b.horario;
+      ch.addEventListener('change', function () {
+        b.horario = ch.checked ? horEd.map(function (d) { return d ? { a: d.a, z: d.z, da: d.da || '', dz: d.dz || '' } : null; }) : null;
+        pintarBarberosEditor();
+      });
+      lh.appendChild(ch); lh.appendChild(document.createTextNode(' Tiene un horario propio (si no, usa el de la barbería)')); caja.appendChild(lh);
+      if (b.horario) { var hc = document.createElement('div'); caja.appendChild(hc); pintarHorarioEn(hc, b.horario, pintarBarberosEditor); }
+      // Servicios que hace
+      var ls = document.createElement('label'); ls.className = 'casilla';
+      var cs = document.createElement('input'); cs.type = 'checkbox'; cs.checked = !b.servicios;
+      cs.addEventListener('change', function () { b.servicios = cs.checked ? null : nombresServiciosEditados(); pintarBarberosEditor(); });
+      ls.appendChild(cs); ls.appendChild(document.createTextNode(' Hace todos los servicios')); caja.appendChild(ls);
+      if (b.servicios) {
+        nombresServiciosEditados().forEach(function (n) {
+          var l2 = document.createElement('label'); l2.className = 'casilla'; l2.style.marginLeft = '22px';
+          var c2 = document.createElement('input'); c2.type = 'checkbox'; c2.checked = b.servicios.indexOf(n) >= 0;
+          c2.addEventListener('change', function () {
+            var k = b.servicios.indexOf(n);
+            if (c2.checked && k < 0) b.servicios.push(n); else if (!c2.checked && k >= 0) b.servicios.splice(k, 1);
+          });
+          l2.appendChild(c2); l2.appendChild(document.createTextNode(' ' + n)); caja.appendChild(l2);
+        });
+      }
+      var q = document.createElement('button'); q.type = 'button'; q.className = 'peligro'; q.textContent = 'Quitar a este barbero'; q.disabled = baEd.length <= 1;
+      q.addEventListener('click', function () {
+        if (!confirm('¿Quitar a ' + (b.nombre || 'este barbero') + '? Sus citas se pasan al primer barbero de la lista. Si solo dejó de trabajar, mejor desmarca «Atiende clientes».')) return;
+        baEd.splice(i, 1); pintarBarberosEditor();
+      });
+      var fb = document.createElement('div'); fb.className = 'botones'; fb.appendChild(q); caja.appendChild(fb);
+      cont.appendChild(caja);
+    });
+    $('barberoAgregar').disabled = baEd.length >= MAX_BARBEROS;
+  }
+  $('barberoAgregar').addEventListener('click', function () {
+    if (baEd.length >= MAX_BARBEROS) return;
+    var id = 1; baEd.forEach(function (b) { if (b.id >= id) id = b.id + 1; });     // el número de un barbero no se reutiliza
+    baEd.push({ id: id, nombre: '', activo: true, horario: null, servicios: null }); pintarBarberosEditor();
+    var l = $('barberosEditor').querySelectorAll('input[maxlength="30"]'); if (l.length) l[l.length - 1].focus();
+  });
+  function barberosParaEnviar() {
+    return baEd.map(function (b) { return { id: b.id, nombre: String(b.nombre || '').trim(), activo: b.activo, horario: b.horario, servicios: b.servicios }; });
+  }
+  // Un enlace para cada barbero (los clientes lo abren y ya sale ese barbero elegido).
+  function pintarEnlacesBarberos() {
+    var cont = $('enlacesBarberos'); cont.innerHTML = '';
+    if (!variosActivos()) return;
+    var base = location.href.split('?')[0].replace(/[^\/]*$/, '');
+    var t = document.createElement('p'); t.className = 'nota'; t.textContent = 'Enlace directo a cada barbero (el cliente lo abre y ya sale ese barbero elegido; puede cambiarlo):'; cont.appendChild(t);
+    activos().forEach(function (b) {
+      var l = document.createElement('label'); l.textContent = b.nombre;
+      var fila = document.createElement('div'); fila.className = 'dato';
+      var inp = document.createElement('input'); inp.readOnly = true; inp.value = enlacesBarberia(base, idB).clientes + '&p=' + b.id; inp.setAttribute('aria-label', 'Enlace de ' + b.nombre);
+      var bt = document.createElement('button'); bt.type = 'button'; bt.textContent = 'Copiar';
+      bt.addEventListener('click', function () { copiarTexto(inp.value, inp); avisar('Enlace de ' + b.nombre + ' copiado.'); });
+      fila.appendChild(inp); fila.appendChild(bt); cont.appendChild(l); cont.appendChild(fila);
+    });
+  }
 
   /* ---- Editor de servicios ---- */
   function pintarServicios() {
@@ -998,13 +1166,15 @@
     var horario = horarioParaEnviar(), servicios = serviciosParaEnviar();
     var eh = validarHorario(horario); if (eh) { $('errorConfig').textContent = eh; return; }
     var es = validarServicios(servicios); if (es) { $('errorConfig').textContent = es; return; }
+    var barberos = barberosParaEnviar();
+    var eb = validarBarberos(barberos); if (eb) { $('errorConfig').textContent = eb; return; }
     var b = $('guardarConfig'); b.disabled = true; $('errorConfig').textContent = 'Guardando...';
     llamar('config_guardar', { config: { nombre: c.nombre, logo: c.logo, principal: c.principal, acento: c.acento, fondo: c.fondo, whatsapp: c.whatsapp, recordarDefecto: c.recordarDefecto,
-      horario: horario, servicios: servicios } })
+      horario: horario, servicios: servicios, barberos: barberos } })
       .then(function (d) {
         b.disabled = false;
         if (!d.ok) { if (respuestaGrave(d)) return; $('errorConfig').textContent = d.error || 'No se pudo guardar.'; return; }
-        cfg = limpiarConfig(d.config); aplicarTema(); dibujar();
+        cfg = limpiarConfig(d.config); aplicarTema(); pintarFiltro(); dibujar();
         $('errorConfig').textContent = ''; mostrarVista('agenda');
         var fuera = d.citasFuera || 0;
         avisar('Configuración guardada. Tus clientes ya ven los cambios.' + (fuera ? ' Ojo: ' + fuera + (fuera === 1 ? ' cita futura quedó' : ' citas futuras quedaron') + ' fuera del horario nuevo. No se borraron: están marcadas con borde punteado en la agenda.' : ''));

@@ -17,6 +17,7 @@ var MAX_GLOBAL = 23 * 60;  // lo más tarde que puede cerrar (11:00 p. m.)
 var MAX_SERVICIOS = 12;
 var DURACIONES_SERVICIO = [0, 30, 60, 90];   // 0 = «el cliente elige la duración»
 var PRECIO_MAX = 9999999;
+var MAX_BARBEROS = 10;     // barberos por barbería
 
 function dos(n) { return (n < 10 ? '0' : '') + n; }
 function aMin(hhmm) { var p = String(hhmm).split(':'); return parseInt(p[0], 10) * 60 + parseInt(p[1], 10); }
@@ -90,6 +91,9 @@ function validarCita(c, citas, hoy, op) {
   if (nombre.length > 60) return 'El nombre es muy largo (máximo 60 letras).';
   if (!fechaValida(c.fecha)) return 'La fecha no es válida.';
   if (c.fecha < hoy) return 'No se pueden crear citas en fechas pasadas.';
+  // op.barberos: la lista de barberos de la barbería (si no viene, hay uno solo). Los cruces se miran por barbero.
+  var barbs = op.barberos || barberosPorDefecto();
+  var bar = buscarBarberoPorId(barbs, c.barbero) || barbs[0];
   if (op.maxDias && c.fecha > sumaDiasISO(hoy, op.maxDias)) return 'Solo se puede reservar hasta ' + op.maxDias + ' días adelante.';
   if (DURACIONES.indexOf(c.duracion) < 0) return 'La duración no es válida.';
   // op.servicios y op.horario: los de la barbería (si no vienen, los de siempre). op.omitirServicio / op.omitirHorario: para editar citas viejas sin cambiar ese dato.
@@ -97,6 +101,7 @@ function validarCita(c, citas, hoy, op) {
     var sv = buscarServicio(op.servicios || serviciosPorDefecto(), c.servicio);
     if (!sv) return 'El servicio no es válido.';
     if (op.duracionFija && sv.duracion > 0 && c.duracion !== sv.duracion) return 'La duración de ese servicio es de ' + sv.duracion + ' minutos.';
+    if (!barberoHaceServicio(bar, c.servicio)) return bar.nombre + ' no hace ese servicio.';
   } else if (!c.servicio) return 'El servicio no es válido.';
   if (typeof c.inicio !== 'string' || !/^\d{2}:\d{2}$/.test(c.inicio)) return 'La hora no es válida.';
   var ini = aMin(c.inicio);
@@ -116,7 +121,7 @@ function validarCita(c, citas, hoy, op) {
   if (c.recordar != null && c.recordar !== 0 && RECORDATORIOS.indexOf(c.recordar) < 0) return 'El recordatorio no es válido.';
   for (var i = 0; i < citas.length; i++) {
     var o = citas[i];
-    if (o.id !== c.id && o.fecha === c.fecha && seCruzan(ini, c.duracion, aMin(o.inicio), o.duracion))
+    if (o.id !== c.id && o.fecha === c.fecha && barberoDeCita(o, barbs) === bar.id && seCruzan(ini, c.duracion, aMin(o.inicio), o.duracion))
       return 'Esa hora se cruza con otra cita.';
   }
   return '';
@@ -127,13 +132,14 @@ function celdaCSV(v) {
   if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;   // evita fórmulas raras al abrir en Excel
   return '"' + v.replace(/"/g, '""') + '"';
 }
-function aCSV(citas) {
+function aCSV(citas, barberos) {
+  var conBarbero = Array.isArray(barberos) && barberos.length > 1;
   var orden = citas.slice().sort(function (a, b) { return (a.fecha + a.inicio) < (b.fecha + b.inicio) ? -1 : 1; });
-  var filas = ['Fecha,Hora de inicio,Hora de fin,Duración (minutos),Cliente,Celular,Servicio,Origen'];
+  var filas = ['Fecha,Hora de inicio,Hora de fin,Duración (minutos),Cliente,Celular,Servicio,Origen' + (conBarbero ? ',Barbero' : '')];
   orden.forEach(function (c) {
     var i = aMin(c.inicio);
     filas.push([c.fecha, hora12(i), hora12(i + c.duracion), c.duracion, c.nombre, c.telefono || '', c.servicio,
-      c.origen === 'cliente' ? 'Reservada por el cliente' : 'Barbero'].map(celdaCSV).join(','));
+      c.origen === 'cliente' ? 'Reservada por el cliente' : 'Barbero'].concat(conBarbero ? [nombreBarbero(barberos, barberoDeCita(c, barberos))] : []).map(celdaCSV).join(','));
   });
   return filas.join('\r\n');
 }
@@ -142,7 +148,14 @@ function aCSV(citas) {
 // op.flexible = true: acepta cualquier servicio y hora (las citas viejas pueden quedar fuera del horario o con un servicio que ya no existe).
 function limpiarCitas(lista, op) {
   var limpias = [];
-  var opVal = (op && op.flexible) ? { omitirServicio: true, omitirHorario: true } : null;
+  // Los cruces se miran por barbero: si no nos dan la lista de barberos, se arma una con los números que traen las citas.
+  var barbs = op && op.barberos;
+  if (!barbs) {
+    var vistos = [];
+    lista.forEach(function (c) { var n = Number(c && c.barbero) || 0; if (n && vistos.indexOf(n) < 0) vistos.push(n); });
+    barbs = vistos.length ? vistos.map(function (n) { return { id: n, nombre: 'Barbero ' + n, activo: true, horario: null, servicios: null }; }) : barberosPorDefecto();
+  }
+  var opVal = (op && op.flexible) ? { omitirServicio: true, omitirHorario: true, barberos: barbs } : { barberos: barbs };
   for (var i = 0; i < lista.length; i++) {
     var c = lista[i];
     if (!c || typeof c.nombre !== 'string' || typeof c.fecha !== 'string' || typeof c.inicio !== 'string')
@@ -153,6 +166,7 @@ function limpiarCitas(lista, op) {
       duracion: Number(c.duracion), servicio: typeof c.servicio === 'string' ? c.servicio.slice(0, 30) : c.servicio,
       telefono: c.telefono ? String(c.telefono).slice(0, 20) : '',
       origen: c.origen === 'cliente' ? 'cliente' : 'barbero',
+      barbero: Number(c.barbero) || 0,
       recordar: RECORDATORIOS.indexOf(rec) >= 0 ? rec : 0,
       recordarCliente: RECORDATORIOS.indexOf(Number(c.recordarCliente)) >= 0 ? Number(c.recordarCliente) : 0
     };
@@ -261,7 +275,7 @@ function derivarTema(cfg) {
 }
 function configPorDefecto() {
   return { nombre: 'Mi Barbería', logo: '', principal: COLORES_DEFECTO.principal, acento: COLORES_DEFECTO.acento, fondo: COLORES_DEFECTO.fondo,
-    whatsapp: '', recordarDefecto: 15, horario: horarioPorDefecto(), servicios: serviciosPorDefecto() };
+    whatsapp: '', recordarDefecto: 15, horario: horarioPorDefecto(), servicios: serviciosPorDefecto(), barberos: barberosPorDefecto() };
 }
 // Un logo sirve si es un data URL PNG/JPEG de máximo MAX_LOGO caracteres.
 function logoValido(s) {
@@ -278,6 +292,7 @@ function limpiarConfig(o) {
   if (RECORDATORIOS.indexOf(Number(o.recordarDefecto)) >= 0) d.recordarDefecto = Number(o.recordarDefecto);
   if (o.horario !== undefined && validarHorario(o.horario) === '') d.horario = limpiarHorario(o.horario);
   if (o.servicios !== undefined && validarServicios(o.servicios) === '') d.servicios = limpiarServicios(o.servicios);
+  if (o.barberos !== undefined && validarBarberos(o.barberos) === '') d.barberos = limpiarBarberos(o.barberos);
   return d;
 }
 
@@ -340,6 +355,17 @@ function limitesHorario(horario) {
   });
   return { min: min === null ? INICIO : min, max: max === null ? FIN : max };
 }
+// Límites de toda la barbería: el horario de la barbería y los horarios propios de sus barberos.
+function limitesTodos(cfg) {
+  var l = limitesHorario(cfg.horario);
+  (cfg.barberos || []).forEach(function (x) {
+    if (!x.horario) return;
+    var m = limitesHorario(x.horario);
+    if (m.min < l.min) l.min = m.min;
+    if (m.max > l.max) l.max = m.max;
+  });
+  return l;
+}
 // ¿Una cita que ya existe quedó fuera del horario actual (día cerrado, fuera de horas o dentro del descanso)?
 function citaFueraDeHorario(c, horario) {
   var di = horarioDia(horario, c.fecha);
@@ -397,6 +423,80 @@ function enlaceClaveNuevaWhatsapp(numeroBarberia, nombreBarberia, id, claveNueva
   var texto = 'Hola, esta es la clave nueva de tu agenda de ' + nombreBarberia + ': ' + claveNueva + '\nEntra aquí: ' + base + 'barbero.html?b=' + id + '\nCámbiala cuando entres (Configuración).';
   return enlaceWhatsapp(numeroBarberia, texto);
 }
+/* ---------- Barberos ---------- */
+// Lista de 1 a 10: {id (1 a 99), nombre, activo, horario (null = el de la barbería), servicios (null = todos; si no, lista de nombres)}.
+function barberosPorDefecto() { return [{ id: 1, nombre: 'Barbero', activo: true, horario: null, servicios: null }]; }
+function limpiarNombreBarbero(t) { return String(t == null ? '' : t).replace(/[\r\n\t]+/g, ' ').replace(/^[=+\-@\s]+/, '').trim().slice(0, 30); }
+function validarBarberos(l) {
+  if (!Array.isArray(l) || l.length < 1) return 'Debe haber al menos un barbero.';
+  if (l.length > MAX_BARBEROS) return 'Máximo ' + MAX_BARBEROS + ' barberos.';
+  var ids = {}, nombres = {}, activos = 0;
+  for (var i = 0; i < l.length; i++) {
+    var x = l[i];
+    if (!x || typeof x !== 'object') return 'El barbero ' + (i + 1) + ' no es válido.';
+    var id = Number(x.id);
+    if (!(id >= 1 && id <= 99) || id !== Math.floor(id)) return 'El barbero ' + (i + 1) + ' no tiene un número válido.';
+    if (ids[id]) return 'Hay dos barberos con el mismo número.';
+    ids[id] = true;
+    var nombre = limpiarNombreBarbero(x.nombre);
+    if (!nombre) return 'El barbero ' + (i + 1) + ' necesita un nombre.';
+    if (nombres[nombre.toLowerCase()]) return 'El nombre «' + nombre + '» está repetido.';
+    nombres[nombre.toLowerCase()] = true;
+    if (x.horario !== null && x.horario !== undefined) { var eh = validarHorario(x.horario); if (eh) return 'Horario de ' + nombre + ': ' + eh; }
+    if (x.servicios !== null && x.servicios !== undefined) {
+      if (!Array.isArray(x.servicios) || !x.servicios.length) return 'Elige al menos un servicio para ' + nombre + '.';
+    }
+    if (x.activo !== false) activos++;
+  }
+  return activos ? '' : 'Debe haber al menos un barbero activo.';
+}
+function limpiarBarberos(l) {
+  if (validarBarberos(l) !== '') return barberosPorDefecto();
+  return l.map(function (x) {
+    return { id: Number(x.id), nombre: limpiarNombreBarbero(x.nombre), activo: x.activo !== false,
+      horario: (x.horario === null || x.horario === undefined) ? null : limpiarHorario(x.horario),
+      servicios: Array.isArray(x.servicios) ? x.servicios.map(String) : null };
+  });
+}
+function buscarBarberoPorId(barberos, id) {
+  var l = barberos || barberosPorDefecto();
+  for (var i = 0; i < l.length; i++) if (l[i].id === Number(id)) return l[i];
+  return null;
+}
+function barberosActivos(barberos) { return (barberos || barberosPorDefecto()).filter(function (x) { return x.activo !== false; }); }
+// Las citas viejas (sin barbero) y las de un barbero que ya no está pertenecen al primer barbero de la lista.
+function barberoDeCita(c, barberos) {
+  var l = barberos || barberosPorDefecto();
+  return buscarBarberoPorId(l, c.barbero) ? Number(c.barbero) : l[0].id;
+}
+function nombreBarbero(barberos, id) { var b = buscarBarberoPorId(barberos, id); return b ? b.nombre : ''; }
+function horarioDeBarbero(cfg, barbero) { return (barbero && barbero.horario) ? barbero.horario : cfg.horario; }
+function barberoHaceServicio(barbero, nombre) { return !barbero || !barbero.servicios || barbero.servicios.indexOf(nombre) >= 0; }
+// Barbero que viene en el enlace de los clientes: clientes.html?b=XXXXXX&p=2  (devuelve 0 si no hay)
+function barberoDelEnlace(textoBusqueda) {
+  var m = /[?&]p=(\d{1,2})(?:&|$)/.exec(String(textoBusqueda || ''));
+  var n = m ? parseInt(m[1], 10) : 0;
+  return n >= 1 ? n : 0;
+}
+// Horas libres para el cliente. porBarbero = lo que responde el servidor ({id: {ocupadas, diaBloqueado, cerrado}}).
+// barberoId 0 = «el que esté libre». Devuelve [{min, barbero}] ordenado y sin repetir (barbero = el primero libre a esa hora)
+// y, aparte, cuántos barberos atienden ese día (para el mensaje de «ese día no atiende»).
+function libresClientes(cfg, porBarbero, fecha, dur, ahora, servicio, barberoId) {
+  var elegibles = barberosActivos(cfg.barberos).filter(function (b) {
+    return (!barberoId || b.id === barberoId) && barberoHaceServicio(b, servicio);
+  });
+  var mapa = {}, atienden = 0;
+  elegibles.forEach(function (b) {
+    var o = porBarbero && porBarbero[String(b.id)];
+    if (!o) return;
+    if (!o.cerrado && !o.diaBloqueado) atienden++;
+    var citas = (o.ocupadas || []).map(function (x, i) { return { id: 'o' + i, fecha: fecha, inicio: x.inicio, duracion: x.duracion }; });
+    var di = horarioDia(horarioDeBarbero(cfg, b), fecha);
+    horasLibres(citas, fecha, dur, null, ahora, null, di).forEach(function (m) { if (mapa[m] === undefined) mapa[m] = b.id; });
+  });
+  var res = Object.keys(mapa).map(Number).sort(function (a, b) { return a - b; }).map(function (m) { return { min: m, barbero: mapa[m] }; });
+  return { horas: res, atienden: atienden };
+}
 function correoValido(t) { t = String(t == null ? '' : t); return t.length <= 80 && /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(t); }
 
 /* ---------- Bloqueos: días y horas en que la barbera NO trabaja ---------- */
@@ -434,19 +534,21 @@ function validarBloqueo(b, hoy, lim) {
 }
 // Franjas bloqueadas de una fecha: [{inicio, fin, motivo}] en minutos desde medianoche.
 // di = horario de ese día: «todo el día» va de su apertura a su cierre (por defecto 8:00 a. m. a 8:00 p. m.).
-function intervalosBloqueo(bloqueos, fecha, di) {
+// barberoId: solo cuentan los bloqueos de toda la barbería y los de ese barbero (sin barberoId cuentan todos).
+function intervalosBloqueo(bloqueos, fecha, di, barberoId) {
   var dow = diaSemanaISO(fecha), res = [];
   var ba = di ? di.a : INICIO, bz = di ? di.z : FIN;
   (bloqueos || []).forEach(function (b) {
     var aplica = b.tipo === 'semanal' ? (b.dias || []).indexOf(dow) >= 0 : b.fecha === fecha;
     if (!aplica) return;
+    if (barberoId !== undefined && barberoId !== null && b.barbero && b.barbero !== barberoId) return;
     var todo = b.tipo === 'dia' || (b.tipo === 'semanal' && !b.inicio);
     res.push({ inicio: todo ? ba : aMin(b.inicio), fin: todo ? bz : aMin(b.fin), motivo: b.motivo || '' });
   });
   return res;
 }
 // La franja bloqueada que cruza con [ini, ini + dur), o null si no hay ninguna.
-function cruzaBloqueo(intervalos, ini, dur) {
+function cruzaBloqueo(intervalos, ini, dur) {   // (los intervalos ya vienen filtrados por barbero)
   for (var i = 0; i < intervalos.length; i++) {
     if (seCruzan(ini, dur, intervalos[i].inicio, intervalos[i].fin - intervalos[i].inicio)) return intervalos[i];
   }
@@ -461,21 +563,22 @@ function diaCubierto(intervalos, di) {
   }
   return corte >= z;
 }
-function textoBloqueo(b) {
+function textoBloqueo(b, barberos) {
   var cuando;
   if (b.tipo === 'semanal') {
     var nombres = (b.dias || []).slice().sort(function (x, y) { return ((x + 6) % 7) - ((y + 6) % 7); }).map(function (d) { return PLURAL_DIAS[d]; });
     cuando = 'Todos los ' + (nombres.length > 1 ? nombres.slice(0, -1).join(', ') + ' y ' + nombres[nombres.length - 1] : nombres[0]);
   } else cuando = fechaTexto(b.fecha);
   var horas = (b.tipo === 'dia' || !b.inicio) ? 'todo el día' : hora12(aMin(b.inicio)) + ' a ' + hora12(aMin(b.fin));
-  return cuando + ' · ' + horas + (b.motivo ? ' (' + b.motivo + ')' : '');
+  var de = (b.barbero && barberos && barberos.length > 1) ? ' · Solo ' + nombreBarbero(barberos, b.barbero) : '';
+  return cuando + ' · ' + horas + (b.motivo ? ' (' + b.motivo + ')' : '') + de;
 }
 // Deja solo bloqueos con forma correcta (lo que llegue dañado se ignora).
 function limpiarBloqueos(lista) {
   var res = [];
   (Array.isArray(lista) ? lista : []).forEach(function (b) {
     if (!b || typeof b.id !== 'string' || TIPOS_BLOQUEO.indexOf(b.tipo) < 0) return;
-    var n = { id: b.id, tipo: b.tipo, fecha: typeof b.fecha === 'string' ? b.fecha : '',
+    var n = { id: b.id, tipo: b.tipo, barbero: Number(b.barbero) || 0, fecha: typeof b.fecha === 'string' ? b.fecha : '',
       dias: Array.isArray(b.dias) ? b.dias.map(Number).filter(function (d) { return d >= 0 && d <= 6; }) : [],
       inicio: typeof b.inicio === 'string' ? b.inicio : '', fin: typeof b.fin === 'string' ? b.fin : '',
       motivo: typeof b.motivo === 'string' ? b.motivo.slice(0, 40) : '' };
